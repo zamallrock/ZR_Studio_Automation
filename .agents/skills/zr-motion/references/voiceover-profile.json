@@ -1,0 +1,61 @@
+{
+  "name": "ZR Motion — Default Indonesian Creator Voiceover Tone & Video Branding",
+  "reference_audio": "./references/default_tone_reference.mp3",
+  "env_file": "./scripts/.env",
+  "credit_file": "./resources/shared-assets/credit/credit.txt",
+  "credit_badge": {
+    "default_png": "./resources/shared-assets/credit/badge-zamallrock-glass.png",
+    "default_svg": "./resources/shared-assets/credit/badge-zamallrock-glass.svg",
+    "dark_png": "./resources/shared-assets/credit/badge-zamallrock-dark.png",
+    "light_png": "./resources/shared-assets/credit/badge-zamallrock-light.png",
+    "vertical_width_px": 180,
+    "horizontal_width_px": 190,
+    "opacity": 0.9,
+    "position_vertical": "bottom-center (bottom: 24px)",
+    "position_horizontal": "bottom-right (bottom: 24px, right: 44px)",
+    "note": "Compact and unobtrusive (visible pill ~155x42px on 1080x1620), clearly legible to the eye without looking oversized."
+  },
+  "default_video_format": {
+    "aspect_ratio": "2:3",
+    "width": 1080,
+    "height": 1620,
+    "orientation": "vertical"
+  },
+  "multi_api_fallback": {
+    "env_vars": [
+      "GEMINI_API_KEY",
+      "GEMINI_API_KEY_2",
+      "GEMINI_API_KEY_3",
+      "GEMINI_API_KEY_4",
+      "GEMINI_API_KEY_5",
+      "GEMINI_API_KEYS"
+    ],
+    "rotate_on_http_codes": [400, 403, 429, 500, 502, 503, 504],
+    "on_all_keys_limited": "STOP_AND_NOTIFY_USER",
+    "allow_edge_tts_fallback": false
+  },
+  "primary_engine": {
+    "provider": "gemini-tts",
+    "model": "gemini-2.5-flash-preview-tts",
+    "voice": "Charon",
+    "measured_f0_hz": 105.3,
+    "style_prompt": "Relaxed, warm, confident, conversational young Indonesian male creator tone — like chatting casually with a close friend on TikTok/Reels, smooth lively pacing, warm baritone, natural everyday Indonesian intonation."
+  },
+  "acoustic_profile": {
+    "gender": "male",
+    "language": "id-ID",
+    "reference_median_f0_hz": 108.1,
+    "f0_iqr_hz": [95.2, 126.0],
+    "target_lufs": -16.0,
+    "reference_lra_lu": 3.3,
+    "speaking_rate_wps": 3.0,
+    "pause_range_sec": [0.25, 0.55]
+  },
+  "script_style": {
+    "tone": "Santai, hangat, jelas, seperti ngobrol dengan teman (TikTok/Reels tech & science creator)",
+    "pronouns": "kamu",
+    "diction": ["bikin", "pakai", "biar nggak", "tinggal", "sama", "nah", "oh iya"],
+    "avoid": ["bahasa terlalu kaku/formal buku teks", "jeda terlalu panjang seperti dokumenter lambat"],
+    "sentence_length_words": [6, 14]
+  }
+}

@@ -1,0 +1,52 @@
+---
+name: zr-motion
+description: >-
+  ZR Motion studio standard for Remotion motion-graphics videos (2:3 vertical
+  1080x1620 default, Violet-Cyan-Amber+Grey palette, CameraRig and 2.5D motion
+  primitives, mandatory phone/laptop/visual rules, @zamallrock watermark, and
+  Indonesian Gemini TTS Charon voiceover without edge-tts fallback). Use whenever
+  creating, scripting, voicing, or rendering a ZR Motion / motion-grafik video.
+---
+
+# ZR Motion
+
+Self-contained motion-graphics production skill for Remotion on Windows. Everything lives inside this skill folder so deleting `.agents/skills/zr-motion` cleanly removes it without touching global configs.
+
+## Core Standards (Always Enforce)
+
+1. **Default Aspect Ratio:** Vertical `2:3` (`1080×1620`, `30` or `60` fps), designed natively for `2:3` framing unless the user requests `9:16` (Safe-Zone), `16:9`, or `1:1`.
+2. **Default Palette:** **Violet · Cyan · Amber + Grey** (`bgDeep: "#07080F"`, Violet `#8B5CF6`/`#A78BFA`, Cyan `#22D3EE`/`#38BDF8`, Slate Grey `#64748B`/`#94A3B8`/`#1E293B`, Amber `#FBBF24`).
+3. **Every Beat Must Be Visual:**
+   - **HP / Smartphone topics:** Use animated `PhoneMockup.tsx` (`tapCues`, mobile UI).
+   - **Laptop / PC / Web / Terminal topics:** Use animated `LaptopMockup.tsx` (`"laptop"` or `"desktop"`, `cursorCues`).
+   - **Other topics:** Use animated diagrams, node graphs, meters, or SVG path illustrations — never plain static text cards.
+4. **Cinematic Motion:** Wrap every scene in `CameraRig` (with explicit `sceneDurationFrames`), use `AtmosphereLayer`, `FluidCard`, `KineticText`, `MotionFX`, `Bricolage Grotesque` + `Plus Jakarta Sans` + `IBM Plex Mono`, plus `whoosh.mp3`, `focus.mp3`, and ducked `bgm.mp3`.
+5. **Watermark (`@zamallrock`):** Use `badge-zamallrock-glass.png` (or `dark`/`light` variants) at **`width: 180px`**, `bottom: 24px`, opacity `0.85–0.92` on `2:3` (`width: 190px`, `bottom: 24px, right: 44px` on `16:9`).
+6. **Indonesian Voiceover (`Charon`, NO `edge-tts` Fallback):**
+   - Generate via `python ".agents/skills/zr-motion/scripts/make_voiceover.py" "<script>" "<output.mp3>"`.
+   - Uses Gemini 2.5 Flash Preview TTS with automatic multi-key rotation from `./scripts/.env` (or workspace `api/.env`).
+   - **STRICT:** Never fall back to `edge-tts`. If `make_voiceover.py` exits with code `42` (`ALL_GEMINI_KEYS_LIMITED`), **STOP immediately and notify the user**.
+
+For full art-direction specs, `9:16` safe-zone numbers, and script tone rules, read [art-direction.md](./references/art-direction.md).
+For exact TypeScript props and exports of all 8 primitives, read [motion-primitives.md](./references/motion-primitives.md).
+
+## Workflow: Start a New Video Project
+
+1. **Scaffold from template:** Copy `./resources/template-remotion-2x3/` to `<project-dir>/` (already includes `package.json`, `tsconfig.json`, `remotion.config.ts`, `src/motion/`, and `public/` with fonts, credit badges, `bgm.mp3`, `focus.mp3`, `whoosh.mp3`).
+   ```powershell
+   Copy-Item -Recurse ".agents\skills\zr-motion\resources\template-remotion-2x3" ".\<project-dir>"
+   cd ".\<project-dir>"
+   npm install
+   ```
+2. **Write conversational Indonesian script:** Casual creator tone (*"kamu"*, *"bikin"*, *"pakai"*, *"biar nggak"*), 6–14 word punchy sentences (reference: [voiceover-profile.json](./references/voiceover-profile.json)).
+3. **Generate voiceover:**
+   ```powershell
+   python "..\.agents\skills\zr-motion\scripts\make_voiceover.py" "<script>" "public\audio\vo.mp3"
+   ```
+4. **Build scenes in `src/`:** Import primitives from `./motion/` (`CameraRig`, `AtmosphereLayer`, `FluidCard`, `KineticWordStream`, `MaskedLineReveal`, `RollingCounter`, `PhoneMockup`, `LaptopMockup`, `PulseBeacon`, `LightSweepOverlay`, `KineticAccentBar`, `SPRING`, `EASE`).
+5. **Verify & Render:**
+   ```powershell
+   npx remotion still <CompositionId> out/qa.png --frame=30
+   npx remotion render <CompositionId> out/final.mp4 --crf=18
+   ```
+   Or preview interactively with `npx remotion studio`.

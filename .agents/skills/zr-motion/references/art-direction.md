@@ -1,0 +1,45 @@
+# ZR Motion Art Direction, Format & Voiceover Standard
+
+## 1. Indonesian Voiceover & Multi-API Policy
+- **Primary & Only Engine:** Gemini 2.5 Flash Preview TTS (`Charon` by default) via [make_voiceover.py](../scripts/make_voiceover.py) with FFmpeg close-mic studio mastering (`48 kHz`, `-16 LUFS`, `LRA ~4 LU`).
+- **Key Discovery Order:** `make_voiceover.py` checks `./api/.env`, `./.env`, [scripts/.env](../scripts/.env), and `~/.gemini/config/voice-references/.env`, rotating automatically across `GEMINI_API_KEY`, `GEMINI_API_KEY_1..N`, and comma-separated `GEMINI_API_KEYS` on `429`/server errors.
+- **STRICT NO `edge-tts` FALLBACK:** Never fall back to `edge-tts` (automatically or manually). If all configured Gemini API keys fail or hit quota (`exit 42`), **STOP immediately and notify the user**.
+- **Reference Tone:** [default_tone_reference.mp3](./default_tone_reference.mp3) and [voiceover-profile.json](./voiceover-profile.json).
+- **Script Writing Tone:** Casual, warm, confident young Indonesian creator talking directly to a friend (*"kamu"*, *"bikin"*, *"pakai"*, *"biar nggak"*, *"tinggal..."*, *"simpan dulu biar nggak lupa"*), short punchy 6–14 word sentences. Never stiff newsreader prose.
+
+## 2. Default Aspect Ratio & `@zamallrock` Watermark
+- **Default Format:** Vertical **`2:3` (`1080×1620`)**, `30 fps` or `60 fps`, designed natively for `2:3` framing (never cropped from `16:9` or `9:16`).
+- **Optional `9:16` (`1080×1920`) Safe-Zone Layout:** Full-bleed background + centered safe-zone (`paddingTop ~225px`, `paddingBottom ~480px`, right margin `>= 104px`, subtitle at `bottom: 396px`, `@zamallrock` badge at `bottom: 330px`) so TikTok/Reels/Shorts UI does not cover content.
+- **Mandatory Credit Badge:** Official `@zamallrock` ZR Glass Pill from `resources/shared-assets/credit/` (also pre-copied in `template-remotion-2x3/public/credit/`):
+  - Default: `badge-zamallrock-glass.png` (or `.svg`).
+  - Bright/white scenes: `badge-zamallrock-dark.png`.
+  - Dark editorial contrast: `badge-zamallrock-light.png`.
+  - **Sizing & Placement (never oversized):**
+    - Vertical `2:3` (`1080×1620`): `width: 180px`, centered near bottom (`bottom: 24px`), opacity `0.85–0.92`.
+    - Horizontal `16:9` (`1920×1080`, only when requested): `width: 190px`, bottom-right (`bottom: 24px, right: 44px`).
+
+## 3. Three Motion Pillars (Mandatory on Every Video)
+
+### Pillar A — Motion Art Direction
+- **Default Color Palette (Violet · Cyan · Amber + Grey):**
+  - Background Deep: `#07080F`
+  - Hero Violet: `#8B5CF6` / `#A78BFA`
+  - Hero Cyan: `#22D3EE` / `#38BDF8`
+  - Cool Slate Grey (surfaces, borders, device frames, inactive states, supporting hierarchy): `#64748B` / `#94A3B8` / `#1E293B`
+  - Warm Amber (selective focal badges, key highlights, tap/click cues, finale peaks): `#FBBF24`
+- **Mandatory Visual Rules by Topic (Every Beat MUST Be Visual):**
+  1. **Smartphone / HP topics (`PhoneMockup.tsx`):** Always include an animated smartphone screen visual (interactive UI screen, toggles, notifications, `TapCue` ripples).
+  2. **Computer / Laptop / PC topics (`LaptopMockup.tsx`):** Always include an animated `"laptop"` or `"desktop"` monitor visual (window chrome, UI/terminal/browser screen, and animated `CursorCue` clicks).
+  3. **All other topics ("Semua Penjelasan Ada Visualnya"):** Never use plain text paragraphs or static text cards alone — every single beat MUST feature an explanatory animated visual (node flow diagram, SVG illustration/path drawing, meter/chart, comparison card with icons, or staged UI metaphor).
+- **Typography (`resources/shared-assets/fonts/`):**
+  - Display headlines: `Bricolage Grotesque` (`600`, `700`, `800`)
+  - Body UI: `Plus Jakarta Sans` (`400`, `500`, `600`, `700`)
+  - Code / data / labels: `IBM Plex Mono` (`400`, `500`, `600`)
+
+### Pillar B — Motion Effects (`src/motion/`)
+- **Kinetic Typography (`KineticText.tsx`):** Masked line/word reveals (`3–5` frame stagger overlap), velocity skew, highlighted focal keywords, exponential `RollingCounter`.
+- **2.5D Tactile Surfaces (`FluidCard.tsx`, `PhoneMockup.tsx`, `LaptopMockup.tsx`):** Perspective tilt entrances (`rotateX`/`rotateY`), diagonal specular light sweeps, top rim glow, continuous buoyancy float.
+- **Volumetric Atmosphere & Optical FX (`AtmosphereLayer.tsx`, `MotionFX.tsx`):** Continuous 3-layer radial aurora + parallax dot-grid + floating bokeh + `PulseBeacon` + `LightSweepOverlay` + `KineticAccentBar`, synced with `whoosh.mp3`, `focus.mp3`, and ducked `bgm.mp3`.
+
+### Pillar C — Cinematic Camera (`CameraRig.tsx`, `easing.ts`)
+- Wrap every beat/scene in `CameraRig` (`zoom-in`, `zoom-out`, `whip-up`, `whip-left`, `dolly-left`, `dolly-right` with `sceneDurationFrames` passed explicitly) using studio springs (`SPRING.silk`, `SPRING.snappy`, `SPRING.elastic`, `SPRING.heavy`, `SPRING.whip`) and curves (`EASE.expoOut`, `EASE.quintOut`, `EASE.expoIn`, `EASE.whipInOut`, `EASE.anticipate`).

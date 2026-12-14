@@ -1,0 +1,9 @@
+.env
+*.env
+.agents/skills/zr-motion/scripts/.env
+out/
+remotion-app/node_modules/
+remotion-app/public/audio/vo.mp3
+remotion-app/public/data/episode.json
+__pycache__/
+*.pyc
