@@ -2,6 +2,7 @@ import argparse
 import datetime
 import json
 import os
+import re
 import sys
 import time
 import uuid
@@ -63,6 +64,64 @@ def delete_temp_r2(key: str):
         print(f"[Publish][R2] Gagal hapus file sementara {key}: {e}", file=sys.stderr)
 
 
+def build_youtube_metadata(captions: dict) -> tuple[str, str, list[str]]:
+    raw_title = (captions.get("youtube_title") or "").strip()
+    description = (captions.get("youtube_description") or "").strip()
+    raw_extra_tags = captions.get("youtube_tags") or []
+    if isinstance(raw_extra_tags, str):
+        raw_extra_tags = [t.strip() for t in re.split(r"[,\s]+", raw_extra_tags) if t.strip()]
+
+    title_hashtags = re.findall(r"#([A-Za-z0-9_]+)", raw_title)
+    desc_hashtags = re.findall(r"#([A-Za-z0-9_]+)", description)
+    extra_clean = [re.sub(r"^#+", "", str(t).strip()) for t in raw_extra_tags if str(t).strip()]
+
+    # Deduplicate all tags case-insensitively while preserving order
+    yt_tags: list[str] = []
+    seen_lower: set[str] = set()
+    tags_char_budget = 0
+    for tag in [*title_hashtags, *desc_hashtags, *extra_clean]:
+        clean = re.sub(r"\s+", " ", tag).strip()
+        if not clean:
+            continue
+        low = clean.lower()
+        if low in seen_lower:
+            continue
+        cost = len(clean) + (2 if " " in clean else 0) + 1
+        if tags_char_budget + cost > 450:
+            break
+        seen_lower.add(low)
+        yt_tags.append(clean)
+        tags_char_budget += cost
+
+    # Keep base text <= 98 chars and ensure up to 4 visible #hashtags fit in Shorts title
+    base_title = re.sub(r"\s*#[A-Za-z0-9_]+", "", raw_title).strip()
+    selected_title_tags: list[str] = []
+    seen_title_lower: set[str] = set()
+    for tag in [*title_hashtags, *desc_hashtags, *extra_clean]:
+        clean = re.sub(r"[^A-Za-z0-9_]", "", str(tag))
+        if not clean:
+            continue
+        low = clean.lower()
+        if low in seen_title_lower:
+            continue
+        seen_title_lower.add(low)
+        selected_title_tags.append(clean)
+        if len(selected_title_tags) >= 4:
+            break
+
+    suffix = (" " + " ".join(f"#{t}" for t in selected_title_tags)) if selected_title_tags else ""
+    max_base_len = max(20, 98 - len(suffix))
+    if len(base_title) > max_base_len:
+        trimmed = base_title[:max_base_len].rsplit(" ", 1)[0].strip()
+        base_title = trimmed or base_title[:max_base_len].strip()
+
+    title = f"{base_title}{suffix}".strip()
+    if len(title) > 98:
+        title = title[:98].rsplit(" ", 1)[0].strip() or title[:98]
+
+    return title, description, yt_tags
+
+
 def publish_youtube(video_path: Path, captions: dict) -> str:
     creds = Credentials(
         token=None,
@@ -73,12 +132,16 @@ def publish_youtube(video_path: Path, captions: dict) -> str:
         scopes=["https://www.googleapis.com/auth/youtube.upload"],
     )
     yt = build("youtube", "v3", credentials=creds)
+    title, description, yt_tags = build_youtube_metadata(captions)
+    snippet = {
+        "title": title,
+        "description": description,
+        "categoryId": "28",
+    }
+    if yt_tags:
+        snippet["tags"] = yt_tags
     body = {
-        "snippet": {
-            "title": captions["youtube_title"][:95],
-            "description": captions["youtube_description"],
-            "categoryId": "28",
-        },
+        "snippet": snippet,
         "status": {
             "privacyStatus": "public",
             "selfDeclaredMadeForKids": False,

@@ -15,7 +15,7 @@ Jalankan produksi dan publikasi 1 video motion graphic vertikal 9:16 harian untu
 2. RISET TOPIK AI TERBARU & NASKAH (ANTI-DUPLIKAT)
    - Cari di internet 1 topik terbaru, menarik, dan faktual seputar AI, AI Agent, agent skill, plugin AI, MCP, atau terobosan teknologi AI terkini yang BELUM pernah dibahas di `state/history.json`.
    - Tulis naskah narasi Bahasa Indonesia santai bergaya kreator ("kamu", "bikin", "pakai", "biar nggak"), kalimat pendek 6-14 kata, total 105-140 kata (target durasi 38-52 detik, wajib di bawah 58 detik).
-   - Simpan data lengkap ke `remotion-app/public/data/episode.json` (berisi `date`, `topic`, `hook_badge`, `voiceover_script`, 5 `scenes`, dan `captions` khusus `youtube_title`, `youtube_description`, `tiktok`, `instagram`, `facebook`).
+   - Simpan data lengkap ke `remotion-app/public/data/episode.json` (berisi `date`, `topic`, `hook_badge`, `voiceover_script`, 5 `scenes`, dan `captions` khusus `youtube_title` singkat ~45-65 karakter + 3-4 hashtag utama seperti `#Shorts #AI ...` total maks 98 karakter, `youtube_description`, opsional `youtube_tags`, `tiktok`, `instagram`, `facebook`).
 
 3. VOICEOVER GEMINI TTS CHARON (TANPA EDGE-TTS)
    - Jalankan `python tools/build_voiceover.py`.
@@ -27,7 +27,7 @@ Jalankan produksi dan publikasi 1 video motion graphic vertikal 9:16 harian untu
    - Buat folder `out/` dan render 1 frame uji coba + video final dari folder `remotion-app/`:
      - Simpan props `{"episode": <isi episode.json>}` ke `../out/remotion_props.json`
      - `npx remotion still AutoVideo ../out/qa.png --frame=45 --props=../out/remotion_props.json`
-     - `npx remotion render AutoVideo ../out/final.mp4 --crf=18 --codec=h264 --audio-codec=aac --pixel-format=yuv420p --props=../out/remotion_props.json`
+     - `npx remotion render AutoVideo ../out/final.mp4 --image-format=png --crf=15 --x264-preset=medium --codec=h264 --audio-codec=aac --audio-bitrate=192k --pixel-format=yuv420p --color-space=bt709 --props=../out/remotion_props.json`
 
 5. QUALITY GATE & PERBAIKAN OTOMATIS
    - Jalankan `python tools/quality_gate.py`.
