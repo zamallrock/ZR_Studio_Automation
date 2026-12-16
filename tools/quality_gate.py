@@ -34,11 +34,19 @@ def verify_video(video_path: Path) -> dict:
 
     width = int(v_stream.get("width", 0))
     height = int(v_stream.get("height", 0))
+    fps_raw = v_stream.get("avg_frame_rate") or v_stream.get("r_frame_rate") or "0/1"
+    try:
+        num, den = fps_raw.split("/")
+        fps = round(float(num) / float(den), 2) if float(den) else 0.0
+    except Exception:
+        fps = 0.0
     duration = float(info.get("format", {}).get("duration", 0))
     size_mb = video_path.stat().st_size / 1_048_576
 
     if (width, height) != (1080, 1920):
         raise RuntimeError(f"QC GAGAL: Resolusi {width}x{height}, wajib 1080x1920 (9:16).")
+    if not (24.0 <= fps <= 60.5):
+        raise RuntimeError(f"QC GAGAL: Frame rate {fps} fps tidak valid (wajib 24-60 fps).")
     if not (15.0 <= duration <= 59.5):
         raise RuntimeError(f"QC GAGAL: Durasi {duration:.2f}s di luar rentang aman 15-59.5 detik.")
     if size_mb > 150:
@@ -57,6 +65,7 @@ def verify_video(video_path: Path) -> dict:
         "ok": True,
         "video_path": str(video_path),
         "resolution": f"{width}x{height}",
+        "fps": fps,
         "duration_sec": round(duration, 2),
         "size_mb": round(size_mb, 2),
         "mean_volume_db": mean_db,

@@ -25,6 +25,20 @@ QC_REPORT_PATH = ROOT / "out" / "qc_report.json"
 PUBLISH_REPORT_PATH = ROOT / "out" / "publish_report.json"
 
 
+def _env(name: str) -> str:
+    return os.environ.get(name, "").strip()
+
+
+def _has_all(*names: str) -> bool:
+    return all(bool(_env(n)) for n in names)
+
+
+def _raise_with_body(resp: requests.Response, label: str) -> None:
+    if not resp.ok:
+        body = (resp.text or "").strip().replace("\n", " ")[:400]
+        raise RuntimeError(f"{label} HTTP {resp.status_code}: {body}")
+
+
 def with_retry(fn, label: str, attempts: int = 2):
     last_err = None
     for i in range(1, attempts + 1):
@@ -39,27 +53,27 @@ def with_retry(fn, label: str, attempts: int = 2):
 
 
 def r2_client():
-    account_id = os.environ["R2_ACCOUNT_ID"]
+    account_id = _env("R2_ACCOUNT_ID")
     return boto3.client(
         "s3",
         endpoint_url=f"https://{account_id}.r2.cloudflarestorage.com",
-        aws_access_key_id=os.environ["R2_ACCESS_KEY_ID"],
-        aws_secret_access_key=os.environ["R2_SECRET_ACCESS_KEY"],
+        aws_access_key_id=_env("R2_ACCESS_KEY_ID"),
+        aws_secret_access_key=_env("R2_SECRET_ACCESS_KEY"),
         region_name="auto",
     )
 
 
 def upload_temp_r2(video_path: Path) -> tuple[str, str]:
     key = f"reels/{uuid.uuid4().hex}.mp4"
-    bucket = os.environ["R2_BUCKET_NAME"]
-    base = os.environ["R2_PUBLIC_BASE_URL"].rstrip("/")
+    bucket = _env("R2_BUCKET_NAME")
+    base = _env("R2_PUBLIC_BASE_URL").rstrip("/")
     r2_client().upload_file(str(video_path), bucket, key, ExtraArgs={"ContentType": "video/mp4"})
     return key, f"{base}/{key}"
 
 
 def delete_temp_r2(key: str):
     try:
-        r2_client().delete_object(Bucket=os.environ["R2_BUCKET_NAME"], Key=key)
+        r2_client().delete_object(Bucket=_env("R2_BUCKET_NAME"), Key=key)
     except Exception as e:
         print(f"[Publish][R2] Gagal hapus file sementara {key}: {e}", file=sys.stderr)
 
@@ -125,10 +139,10 @@ def build_youtube_metadata(captions: dict) -> tuple[str, str, list[str]]:
 def publish_youtube(video_path: Path, captions: dict) -> str:
     creds = Credentials(
         token=None,
-        refresh_token=os.environ["YOUTUBE_REFRESH_TOKEN"],
+        refresh_token=_env("YOUTUBE_REFRESH_TOKEN"),
         token_uri="https://oauth2.googleapis.com/token",
-        client_id=os.environ["YOUTUBE_CLIENT_ID"],
-        client_secret=os.environ["YOUTUBE_CLIENT_SECRET"],
+        client_id=_env("YOUTUBE_CLIENT_ID"),
+        client_secret=_env("YOUTUBE_CLIENT_SECRET"),
         scopes=["https://www.googleapis.com/auth/youtube.upload"],
     )
     yt = build("youtube", "v3", credentials=creds)
@@ -153,8 +167,10 @@ def publish_youtube(video_path: Path, captions: dict) -> str:
 
 
 def publish_instagram(public_url: str, caption: str) -> str:
-    token = os.environ["META_ACCESS_TOKEN"]
-    ig_id = os.environ["IG_BUSINESS_ACCOUNT_ID"]
+    if not public_url:
+        raise RuntimeError("Public R2 video URL kosong; tidak bisa upload ke Instagram Reels.")
+    token = _env("META_ACCESS_TOKEN")
+    ig_id = _env("IG_BUSINESS_ACCOUNT_ID")
     base = "https://graph.facebook.com/v21.0"
 
     r1 = requests.post(
@@ -168,15 +184,19 @@ def publish_instagram(public_url: str, caption: str) -> str:
         },
         timeout=60,
     )
-    r1.raise_for_status()
+    _raise_with_body(r1, "IG create media")
     creation_id = r1.json()["id"]
 
-    for _ in range(24):
-        st = requests.get(
+    code = None
+    st: dict = {}
+    for _ in range(30):
+        st_resp = requests.get(
             f"{base}/{creation_id}",
-            params={"fields": "status_code", "access_token": token},
+            params={"fields": "status_code,status", "access_token": token},
             timeout=30,
-        ).json()
+        )
+        _raise_with_body(st_resp, "IG status poll")
+        st = st_resp.json()
         code = st.get("status_code")
         if code == "FINISHED":
             break
@@ -184,24 +204,28 @@ def publish_instagram(public_url: str, caption: str) -> str:
             raise RuntimeError(f"IG processing error: {st}")
         time.sleep(5)
 
+    if code != "FINISHED":
+        raise RuntimeError(f"IG processing timeout setelah 150s (status terakhir={code}): {st}")
+
     r2 = requests.post(
         f"{base}/{ig_id}/media_publish",
         data={"creation_id": creation_id, "access_token": token},
         timeout=60,
     )
-    r2.raise_for_status()
+    _raise_with_body(r2, "IG media_publish")
     media_id = r2.json()["id"]
-    perm = requests.get(
+    perm_resp = requests.get(
         f"{base}/{media_id}",
         params={"fields": "permalink", "access_token": token},
         timeout=30,
-    ).json()
+    )
+    perm = perm_resp.json() if perm_resp.ok else {}
     return perm.get("permalink", f"IG Media ID: {media_id}")
 
 
 def publish_facebook(video_path: Path, caption: str) -> str:
-    token = os.environ["META_ACCESS_TOKEN"]
-    page_id = os.environ["FB_PAGE_ID"]
+    token = _env("META_ACCESS_TOKEN")
+    page_id = _env("FB_PAGE_ID")
     base = "https://graph.facebook.com/v21.0"
 
     s1 = requests.post(
@@ -209,9 +233,10 @@ def publish_facebook(video_path: Path, caption: str) -> str:
         data={"upload_phase": "start", "access_token": token},
         timeout=30,
     )
-    s1.raise_for_status()
-    video_id = s1.json()["video_id"]
-    upload_url = s1.json()["upload_url"]
+    _raise_with_body(s1, "FB start")
+    s1_json = s1.json()
+    video_id = s1_json["video_id"]
+    upload_url = s1_json["upload_url"]
 
     file_size = video_path.stat().st_size
     with open(video_path, "rb") as f:
@@ -225,7 +250,7 @@ def publish_facebook(video_path: Path, caption: str) -> str:
             data=f,
             timeout=180,
         )
-    s2.raise_for_status()
+    _raise_with_body(s2, "FB binary upload")
 
     s3 = requests.post(
         f"{base}/{page_id}/video_reels",
@@ -238,13 +263,47 @@ def publish_facebook(video_path: Path, caption: str) -> str:
         },
         timeout=60,
     )
-    s3.raise_for_status()
+    _raise_with_body(s3, "FB finish")
     return f"https://www.facebook.com/reel/{video_id}"
 
 
+def get_tiktok_access_token() -> str:
+    """Refresh 24h TikTok access token automatically if refresh credentials are set."""
+    if _has_all("TIKTOK_REFRESH_TOKEN", "TIKTOK_CLIENT_KEY", "TIKTOK_CLIENT_SECRET"):
+        resp = requests.post(
+            "https://open.tiktokapis.com/v2/oauth/token/",
+            headers={"Content-Type": "application/x-www-form-urlencoded"},
+            data={
+                "client_key": _env("TIKTOK_CLIENT_KEY"),
+                "client_secret": _env("TIKTOK_CLIENT_SECRET"),
+                "grant_type": "refresh_token",
+                "refresh_token": _env("TIKTOK_REFRESH_TOKEN"),
+            },
+            timeout=30,
+        )
+        _raise_with_body(resp, "TikTok refresh_token")
+        tok_json = resp.json()
+        access_token = (tok_json.get("access_token") or "").strip()
+        if not access_token:
+            raise RuntimeError(f"TikTok refresh response tanpa access_token: {tok_json}")
+        new_refresh = (tok_json.get("refresh_token") or "").strip()
+        if new_refresh and new_refresh != _env("TIKTOK_REFRESH_TOKEN"):
+            print(
+                "[Publish][TikTok] INFO: TikTok merotasi refresh_token baru; "
+                "perbarui secret TIKTOK_REFRESH_TOKEN bila token lama berhenti berlaku.",
+                file=sys.stderr,
+            )
+        return access_token
+
+    token = _env("TIKTOK_ACCESS_TOKEN")
+    if not token:
+        raise RuntimeError("TIKTOK_ACCESS_TOKEN maupun TIKTOK_REFRESH_TOKEN belum diset.")
+    return token
+
+
 def publish_tiktok(video_path: Path, caption: str) -> str:
-    token = os.environ["TIKTOK_ACCESS_TOKEN"]
-    mode = os.environ.get("TIKTOK_PUBLISH_MODE", "inbox").lower()
+    token = get_tiktok_access_token()
+    mode = (_env("TIKTOK_PUBLISH_MODE") or "inbox").lower()
     size = video_path.stat().st_size
 
     endpoint = (
@@ -252,7 +311,7 @@ def publish_tiktok(video_path: Path, caption: str) -> str:
         if mode == "direct"
         else "https://open.tiktokapis.com/v2/post/publish/inbox/video/init/"
     )
-    payload = {
+    payload: dict = {
         "source_info": {
             "source": "FILE_UPLOAD",
             "video_size": size,
@@ -275,9 +334,16 @@ def publish_tiktok(video_path: Path, caption: str) -> str:
         json=payload,
         timeout=60,
     )
-    init_r.raise_for_status()
-    data = init_r.json().get("data", {})
-    upload_url = data["upload_url"]
+    _raise_with_body(init_r, "TikTok init")
+    init_json = init_r.json()
+    err_obj = init_json.get("error") or {}
+    if err_obj.get("code") not in (None, "", "ok"):
+        raise RuntimeError(f"TikTok API error: {err_obj}")
+
+    data = init_json.get("data") or {}
+    upload_url = data.get("upload_url")
+    if not upload_url:
+        raise RuntimeError(f"TikTok init tidak mengembalikan upload_url: {init_json}")
     publish_id = data.get("publish_id", "-")
 
     with open(video_path, "rb") as f:
@@ -291,7 +357,7 @@ def publish_tiktok(video_path: Path, caption: str) -> str:
             data=f,
             timeout=180,
         )
-    put_r.raise_for_status()
+    _raise_with_body(put_r, "TikTok file upload")
     label = "Direct Published" if mode == "direct" else "Terkirim ke Inbox/Draft TikTok"
     return f"{label} (ID: {publish_id})"
 
@@ -323,9 +389,9 @@ def main():
 
     video_path = Path(args.video)
     episode = json.loads(Path(args.episode).read_text(encoding="utf-8"))
-    captions = episode["captions"]
+    captions = episode.get("captions") or {}
     qc = json.loads(QC_REPORT_PATH.read_text(encoding="utf-8")) if QC_REPORT_PATH.exists() else {}
-    dry_run = os.environ.get("DRY_RUN", "true").lower() == "true"
+    dry_run = (_env("DRY_RUN") or "true").lower() == "true"
 
     if dry_run:
         results = {
@@ -335,35 +401,67 @@ def main():
             "tiktok": {"ok": True, "detail": "DRY_RUN_OK"},
         }
     else:
-        results = {}
+        if not video_path.is_file():
+            raise RuntimeError(f"File video tidak ditemukan: {video_path}")
+
+        yt_ready = _has_all("YOUTUBE_CLIENT_ID", "YOUTUBE_CLIENT_SECRET", "YOUTUBE_REFRESH_TOKEN")
+        fb_ready = _has_all("META_ACCESS_TOKEN", "FB_PAGE_ID")
+        ig_ready = _has_all(
+            "META_ACCESS_TOKEN",
+            "IG_BUSINESS_ACCOUNT_ID",
+            "R2_ACCOUNT_ID",
+            "R2_ACCESS_KEY_ID",
+            "R2_SECRET_ACCESS_KEY",
+            "R2_BUCKET_NAME",
+            "R2_PUBLIC_BASE_URL",
+        )
+        tt_ready = bool(_env("TIKTOK_ACCESS_TOKEN")) or _has_all(
+            "TIKTOK_REFRESH_TOKEN", "TIKTOK_CLIENT_KEY", "TIKTOK_CLIENT_SECRET"
+        )
+
+        results: dict[str, dict] = {}
         r2_key = None
         r2_url = None
+        tasks: dict = {}
 
-        if os.environ.get("IG_BUSINESS_ACCOUNT_ID") and os.environ.get("R2_ACCOUNT_ID"):
-            try:
-                r2_key, r2_url = upload_temp_r2(video_path)
-            except Exception as e:
-                results["instagram"] = {"ok": False, "detail": f"Gagal upload R2: {e}"}
+        try:
+            if yt_ready:
+                tasks["youtube"] = lambda: publish_youtube(video_path, captions)
+            else:
+                results["youtube"] = {"ok": True, "skipped": True, "detail": "Dilewati (credential YouTube belum diisi)"}
 
-        tasks = {
-            "youtube": lambda: publish_youtube(video_path, captions),
-            "facebook": lambda: publish_facebook(video_path, captions["facebook"]),
-            "tiktok": lambda: publish_tiktok(video_path, captions["tiktok"]),
-        }
-        if "instagram" not in results:
-            tasks["instagram"] = lambda: publish_instagram(r2_url, captions["instagram"])
+            if fb_ready:
+                tasks["facebook"] = lambda: publish_facebook(video_path, captions.get("facebook", ""))
+            else:
+                results["facebook"] = {"ok": True, "skipped": True, "detail": "Dilewati (credential Facebook belum diisi)"}
 
-        for platform, fn in tasks.items():
-            try:
-                url_or_info = with_retry(fn, platform, attempts=2)
-                results[platform] = {"ok": True, "detail": url_or_info}
-            except Exception as e:
-                results[platform] = {"ok": False, "detail": str(e)}
+            if tt_ready:
+                tasks["tiktok"] = lambda: publish_tiktok(video_path, captions.get("tiktok", ""))
+            else:
+                results["tiktok"] = {"ok": True, "skipped": True, "detail": "Dilewati (credential TikTok belum diisi)"}
 
-        if r2_key:
-            delete_temp_r2(r2_key)
+            if ig_ready:
+                try:
+                    r2_key, r2_url = upload_temp_r2(video_path)
+                    tasks["instagram"] = lambda: publish_instagram(r2_url, captions.get("instagram", ""))
+                except Exception as e:
+                    results["instagram"] = {"ok": False, "detail": f"Gagal upload R2: {e}"}
+            else:
+                results["instagram"] = {"ok": True, "skipped": True, "detail": "Dilewati (credential Instagram/R2 belum diisi)"}
 
-        append_history(episode, qc, results)
+            for platform, fn in tasks.items():
+                try:
+                    url_or_info = with_retry(fn, platform, attempts=2)
+                    results[platform] = {"ok": True, "detail": url_or_info}
+                except Exception as e:
+                    results[platform] = {"ok": False, "detail": str(e)}
+        finally:
+            if r2_key:
+                delete_temp_r2(r2_key)
+
+        any_published = any(v.get("ok") and not v.get("skipped") for v in results.values())
+        if any_published:
+            append_history(episode, qc, results)
 
     report = {
         "dry_run": dry_run,
@@ -378,9 +476,13 @@ def main():
     if not args.no_notify:
         send_telegram(format_report(report))
 
-    all_ok = all(v.get("ok") for v in results.values())
-    if not all_ok and not dry_run:
-        sys.exit(1)
+    if not dry_run:
+        attempted = [v for v in results.values() if not v.get("skipped")]
+        if not attempted:
+            print("ERROR: DRY_RUN=false tetapi tidak ada satupun credential platform yang terisi.", file=sys.stderr)
+            sys.exit(1)
+        if any(not v.get("ok") for v in attempted):
+            sys.exit(1)
 
 
 if __name__ == "__main__":

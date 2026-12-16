@@ -9,20 +9,27 @@
 
 ## 2. Default Aspect Ratio & `@zamallrock` Watermark
 - **Default Format:** Vertical **`2:3` (`1080×1620`)**, `30 fps` or `60 fps`, designed natively for `2:3` framing (never cropped from `16:9` or `9:16`).
-- **Optional `9:16` (`1080×1920`) Safe-Zone Layout:** Full-bleed background + centered safe-zone (`paddingTop ~225px`, `paddingBottom ~480px`, right margin `>= 104px`, subtitle at `bottom: 396px`, `@zamallrock` badge at `bottom: 330px`) so TikTok/Reels/Shorts UI does not cover content.
+- **Optional `9:16` (`1080×1920`) Safe-Zone Layout:** Full-bleed background + centered safe-zone (`paddingTop ~225px`, `paddingBottom ~560px`, right margin `>= 104px`, center hero visuals inside a `flex: 1` stage so Phone/Laptop/Diagram cards keep generous clearance and never touch the subtitle at `bottom: 396px`, `@zamallrock` badge at `bottom: 330px`) so TikTok/Reels/Shorts UI does not cover content.
 - **Mandatory Credit Badge:** Official `@zamallrock` ZR Glass Pill from `resources/shared-assets/credit/` (also pre-copied in `template-remotion-2x3/public/credit/`):
   - Default: `badge-zamallrock-glass.png` (or `.svg`).
   - Bright/white scenes: `badge-zamallrock-dark.png`.
   - Dark editorial contrast: `badge-zamallrock-light.png`.
   - **Sizing & Placement (never oversized):**
     - Vertical `2:3` (`1080×1620`): `width: 180px`, centered near bottom (`bottom: 24px`), opacity `0.85–0.92`.
+    - Vertical `9:16` (`1080×1920`, Safe-Zone): `width: 180px`, centered at `bottom: 330px`, opacity `0.85–0.92`.
     - Horizontal `16:9` (`1920×1080`, only when requested): `width: 190px`, bottom-right (`bottom: 24px, right: 44px`).
+- **Mandatory Roaming Robot ZR Mascot (`<RobotZRBuddy cues={[...]} />`):**
+  - Always include `<RobotZRBuddy cues={[...]} />` (with `RobotZRAnimated.tsx`) in **every video** as the lively, expressive companion to `@zamallrock`.
+  - Starts perched playfully beside the watermark (`size: 112–118px`), then actively follows explanation cues across the video — hopping with squash-and-stretch, looking toward UI/diagrams (`lookX`/`lookY`), cheering (`mood: "happy" | "excited"`), and peeking half-head (`size: 136–148px`, `pose: "peek-left" | "peek-right" | "peek-top" | "peek-behind-top"`) without blocking content or subtitles.
+- **Mandatory `@zamallrock` Word-Highlight Caption Pill (`<SceneCaptions />`):**
+  - Use `<SceneCaptions />` matching `zamallrock-intro.mp4`: dark rounded glass pill (`rgba(10, 6, 22, 0.88)`, border `rgba(216, 180, 254, 0.22)`, `borderRadius: 24`), spring-pop line transitions, 3–5 words per line, active spoken word highlighted inside a `#C084FC` pill with dark `#070510` bold text, past words crisp `#F8FAFC`, upcoming words `rgba(226, 232, 240, 0.72)`.
+  - Positioned at `bottom: 106px` on `2:3` (or `bottom: 396px` on `9:16` Safe-Zone, above the watermark).
 
 ## 3. Three Motion Pillars (Mandatory on Every Video)
 
 ### Pillar A — Motion Art Direction
 - **Default Color Palette (Violet · Cyan · Amber + Grey):**
-  - Background Deep: `#07080F`
+  - Background Deep: `#060714`
   - Hero Violet: `#8B5CF6` / `#A78BFA`
   - Hero Cyan: `#22D3EE` / `#38BDF8`
   - Cool Slate Grey (surfaces, borders, device frames, inactive states, supporting hierarchy): `#64748B` / `#94A3B8` / `#1E293B`

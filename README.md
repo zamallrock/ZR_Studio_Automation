@@ -11,7 +11,7 @@ Repositori **Private** khusus untuk **Google Antigravity Remote + Automations** 
 
 1. **Buat Repo Private di GitHub** bernama `auto-post-video` (kosong, tanpa README).
 2. **Push seluruh isi folder ini** lewat terminal/GitHub Desktop (agar `.agents/`, `.gitignore`, dan `.env.example` ikut masuk).
-3. **Hubungkan ke Antigravity Remote:** Buka `antigravity.google.com` → **New Project → Remote → GitHub** → pilih repo `zamallrock/auto-post-video`.
+3. **Hubungkan ke Antigravity Remote:** Buka `antigravity.google.com` → **New Project → Remote → GitHub** → pilih repo `zamallrock/auto-post-video`. Antigravity Remote otomatis membaca `.agents/environment.json` (untuk instalasi Python deps, `ffmpeg`, Remotion `4.0.544`, dan browser Chromium), `.agents/rules/remotion.md`, serta seluruh 22 skill di `.agents/skills/` (`zr-motion`, 14 skill resmi Remotion, dan 7 skill `antislop*`).
 4. **Isi Environment Variables (Secrets) di Antigravity** (lihat daftar di `.env.example`). Untuk uji coba pertama, cukup isi:
    - `DRY_RUN` = `true`
    - `GEMINI_API_KEY` (dan opsional `GEMINI_API_KEY_2` s/d `GEMINI_API_KEY_5` untuk rotasi otomatis)

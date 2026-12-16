@@ -1,8 +1,22 @@
 import argparse
+import html
 import json
 import os
+import urllib.error
 import urllib.request
 from pathlib import Path
+
+
+def _post_telegram(token: str, payload: dict) -> None:
+    url = f"https://api.telegram.org/bot{token}/sendMessage"
+    req = urllib.request.Request(
+        url,
+        data=json.dumps(payload).encode("utf-8"),
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+    with urllib.request.urlopen(req, timeout=20):
+        pass
 
 
 def send_telegram(message: str) -> bool:
@@ -13,24 +27,33 @@ def send_telegram(message: str) -> bool:
         print(message)
         return False
 
-    url = f"https://api.telegram.org/bot{token}/sendMessage"
-    payload = json.dumps({
+    trimmed = message if len(message) <= 4000 else (message[:3980] + "\n...(terpotong)")
+    base_payload = {
         "chat_id": chat_id,
-        "text": message,
+        "text": trimmed,
         "parse_mode": "HTML",
         "disable_web_page_preview": True,
-    }).encode("utf-8")
+    }
 
     try:
-        req = urllib.request.Request(
-            url,
-            data=payload,
-            headers={"Content-Type": "application/json"},
-            method="POST",
-        )
-        with urllib.request.urlopen(req, timeout=20):
-            print("[Telegram] Laporan berhasil terkirim.")
+        _post_telegram(token, base_payload)
+        print("[Telegram] Laporan berhasil terkirim.")
+        return True
+    except urllib.error.HTTPError as e:
+        body = e.read().decode("utf-8", errors="ignore")[:300]
+        print(f"[Telegram] Gagal kirim HTML (HTTP {e.code}): {body}. Mencoba fallback plain text...")
+        try:
+            fallback_payload = {
+                "chat_id": chat_id,
+                "text": trimmed,
+                "disable_web_page_preview": True,
+            }
+            _post_telegram(token, fallback_payload)
+            print("[Telegram] Laporan plain text berhasil terkirim.")
             return True
+        except Exception as e2:
+            print(f"[Telegram] Fallback plain text juga gagal: {e2}")
+            return False
     except Exception as e:
         print(f"[Telegram] Gagal mengirim pesan: {e}")
         return False
@@ -39,7 +62,7 @@ def send_telegram(message: str) -> bool:
 def format_report(report: dict) -> str:
     dry_run = bool(report.get("dry_run", True))
     mode_tag = "🧪 DRY-RUN" if dry_run else "🚀 LIVE"
-    topic = report.get("topic", "-")
+    topic = html.escape(str(report.get("topic", "-")))
     qc = report.get("qc") or {}
     publish = report.get("publish") or {}
 
@@ -48,16 +71,30 @@ def format_report(report: dict) -> str:
         f"<b>Topik:</b> {topic}",
     ]
     if qc:
+        res = html.escape(str(qc.get("resolution", "-")))
+        dur = html.escape(str(qc.get("duration_sec", "-")))
+        size = html.escape(str(qc.get("size_mb", "-")))
+        vol = html.escape(str(qc.get("mean_volume_db", "-")))
+        fps = qc.get("fps")
+        fps_part = f" | {html.escape(str(fps))} fps" if fps else ""
         lines.append(
-            f"<b>Teknis:</b> {qc.get('resolution', '-')} | {qc.get('duration_sec', '-')}s | "
-            f"{qc.get('size_mb', '-')} MB | {qc.get('mean_volume_db', '-')} dB"
+            f"<b>Teknis:</b> {res}{fps_part} | {dur}s | {size} MB | {vol} dB"
         )
     lines.append("")
     lines.append("<b>Status 4 Platform:</b>")
     for name in ["youtube", "instagram", "facebook", "tiktok"]:
         st = publish.get(name, {"ok": False, "detail": "Tidak dijalankan"})
-        icon = "✅" if st.get("ok") else "❌"
-        lines.append(f"{icon} <b>{name.upper()}:</b> {st.get('detail', '-')}")
+        if st.get("skipped"):
+            icon = "⏭️"
+        elif st.get("ok"):
+            icon = "✅"
+        else:
+            icon = "❌"
+        raw_detail = str(st.get("detail", "-"))
+        if len(raw_detail) > 450:
+            raw_detail = raw_detail[:447] + "..."
+        detail = html.escape(raw_detail)
+        lines.append(f"{icon} <b>{name.upper()}:</b> {detail}")
     return "\n".join(lines)
 
 

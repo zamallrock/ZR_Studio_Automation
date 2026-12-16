@@ -87,7 +87,11 @@ def main():
 
     ffmpeg_bin = shutil.which("ffmpeg")
     if not ffmpeg_bin:
-        print("FFMPEG_NOT_FOUND: Install FFmpeg dan pastikan ada di PATH Windows (contoh: winget install Gyan.FFmpeg).", file=sys.stderr)
+        print(
+            "FFMPEG_NOT_FOUND: Install FFmpeg dan pastikan ada di PATH "
+            "(contoh Linux: apt-get install ffmpeg, Windows: winget install Gyan.FFmpeg).",
+            file=sys.stderr,
+        )
         sys.exit(3)
 
     keys = collect_keys(env_vars)

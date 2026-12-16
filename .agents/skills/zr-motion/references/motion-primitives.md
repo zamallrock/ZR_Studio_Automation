@@ -39,3 +39,19 @@ Mandatory for laptop/PC/desktop/browser/terminal explanations.
 - `PulseBeacon`: `color`, `size?` (`120`), `startFrame?` (`0`).
 - `LightSweepOverlay`: `color`, `startFrame?` (`0`), `durationFrames?` (`24`).
 - `KineticAccentBar`: `color`, `secondaryColor?`, `startFrame?` (`6`), `width?` (`160`), `height?` (`5`).
+
+## 9. `RobotZRAnimated.tsx`
+Expressive animated SVG Robot ZR mascot (`3.0s` seamless `90`-frame loop at `30fps`) with squash-and-stretch hover, blinking, directional pupil tracking (`lookX`/`lookY`), and mood expressions (`"idle" | "curious" | "happy" | "excited" | "peek"`).
+- Props (`RobotZRAnimatedProps`): `size?` (`760`), `withAppTile?` (`false`), `playEntrance?` (`false`), `idPrefix?` (`"zr_bot"`), `mood?` (`"idle"`), `lookX?` (`0`), `lookY?` (`0`).
+
+## 10. `RobotZRBuddy.tsx`
+Mandatory story-aware `@zamallrock` companion wrapper around `RobotZRAnimated`. Hops parabolically between explanation cues with squash-and-stretch landings and supports adorable half-head edge peeks.
+- `BuddyPose`: `"stand" | "peek-right" | "peek-left" | "peek-top" | "peek-behind-top"`
+- `BuddyCue`: `{ frame: number; x: number; y: number; pose?: BuddyPose; mood?: RobotMood; lookX?: number; lookY?: number; size?: number; moveFrames?: number; zIndex?: number }`
+- Props (`RobotZRBuddyProps`): `size?` (`114`), `cues?: BuddyCue[]`, `watermarkBottomPx?`, `watermarkWidthPx?`, `is9x16SafeZone?` (`false`), `opacity?` (`0.98`).
+
+## 11. `SceneCaptions.tsx`
+Signature `@zamallrock` dark-glass pill caption bar with spring-pop lines and per-word active highlight pill (`#C084FC`).
+- Types: `CaptionToken` (`{ text, startFrame, endFrame }`), `CaptionLine` (`{ startFrame, endFrame, tokens }`).
+- Helper: `buildAutoCaptionLines(text, startFrame, durationFrames, maxWordsPerLine?)`.
+- Props (`SceneCaptionsProps`): `lines`, `accentColor?` (`"#C084FC"`), `sceneDurationFrames?`, `bottomPx?` (`106`; use `396` for `9:16` Safe-Zone), `paddingLeftPx?` (`52`), `paddingRightPx?` (`52`), `maxWidthPx?` (`920`), `fontSizePx?` (`36`), `fadeInDelayFrames?` (`0`).

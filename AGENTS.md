@@ -4,16 +4,20 @@ Workspace ini dikendalikan 100% oleh **Antigravity Automations** (cloud) untuk m
 
 ## Standar Wajib
 
-1. **Skill ZR Motion:** Sebelum membuat atau mengedit animasi di `remotion-app/src/`, selalu baca:
+1. **Skill & Aturan Wajib:** Sebelum membuat atau mengedit animasi di `remotion-app/src/`, selalu ikuti `.agents/rules/remotion.md` dan baca:
    - `.agents/skills/zr-motion/SKILL.md`
    - `.agents/skills/zr-motion/references/art-direction.md`
    - `.agents/skills/zr-motion/references/motion-primitives.md`
-2. **Format 9:16 Safe-Zone:** Resolusi wajib `1080x1920`, `30 fps`, durasi total `15–58.5 detik` (`paddingTop: 225px`, `paddingBottom: 480px`, `paddingRight >= 104px`, subtitle di `bottom: 396px`, watermark `badge-zamallrock-glass.png` ukuran `width: 180px` di `bottom: 330px`).
-3. **Setiap Beat Wajib Visual:** Gunakan `PhoneMockup`, `LaptopMockup`, atau ilustrasi/diagram SVG animasi yang relevan dengan topik—dilarang membuat kartu teks statis polos. Bungkus tiap scene dengan `CameraRig` (`sceneDurationFrames` eksplisit).
-4. **Voiceover Ketat (NO `edge-tts`):** Selalu gunakan `python tools/build_voiceover.py` (memanggil Gemini 2.5 Flash Preview TTS suara `Charon`). DILARANG fallback ke `edge-tts`. Jika keluar `exit code 42`, langsung hentikan proses.
-5. **Skrip Pembantu (`tools/`):**
-   - `python tools/build_voiceover.py` — generate `vo.mp3` dan update `total_frames` di `remotion-app/public/data/episode.json`.
+   - `.agents/skills/remotion-best-practices/SKILL.md` (serta skill resmi `remotion-*`: `remotion-markup`, `remotion-captions`, `remotion-render`, `remotion-elements`, `remotion-maps`, dll.)
+   - Gunakan skill `.agents/skills/antislop*` untuk menjaga kode, UI, kontras, layout mobile, dan copywriting bebas AI-slop.
+2. **Format 9:16 Safe-Zone:** Resolusi wajib `1080x1920`, `30 fps`, durasi total `15–58.5 detik` (`paddingTop: 225px`, `paddingBottom: 560px`, `paddingRight >= 104px`, visual utama diposisikan di tengah area `flex: 1` agar punya jarak lega dan **tidak pernah menempel** ke caption pill di `bottom: 396px`, watermark `badge-zamallrock-glass.png` ukuran `width: 180px` di `bottom: 330px`).
+3. **Caption Wajib Gaya `@zamallrock` (`SceneCaptions`):** Gunakan `<SceneCaptions />` (dark translucent pill `rgba(10, 6, 22, 0.88)` + highlight kata aktif `#C084FC` teks gelap `#070510` seperti `zamallrock-intro`). Kata sinkron audio dihasilkan otomatis oleh `python tools/build_voiceover.py` ke `caption_lines` di `episode.json`.
+4. **Maskot Robot ZR Wajib (`<RobotZRBuddy />`):** Selalu sertakan `<RobotZRBuddy cues={[...]} is9x16SafeZone />` di setiap video mendampingi watermark (`size: 112–118px`), lalu aktif mengikuti setiap penjelasan (melompat dengan squash-and-stretch, melirik ke UI/diagram via `lookX`/`lookY`, bereaksi `happy`/`excited`, dan mengintip setengah kepala `peek-left` / `peek-right` / `peek-behind-top` / `peek-top` di `size: 136–148px`).
+5. **Setiap Beat Wajib Visual:** Gunakan `PhoneMockup`, `LaptopMockup`, atau ilustrasi/diagram SVG animasi yang relevan dengan topik—dilarang membuat kartu teks statis polos. Bungkus tiap scene dengan `CameraRig` (`sceneDurationFrames` eksplisit).
+6. **Voiceover Ketat (NO `edge-tts`):** Selalu gunakan `python tools/build_voiceover.py` (memanggil Gemini 2.5 Flash Preview TTS suara `Charon` dan menyelaraskan `caption_lines`). DILARANG fallback ke `edge-tts`. Jika keluar `exit code 42`, langsung hentikan proses.
+7. **Skrip Pembantu (`tools/`):**
+   - `python tools/build_voiceover.py` — generate `vo.mp3`, `caption_lines` word-sync, dan update `total_frames` di `remotion-app/public/data/episode.json`.
    - `python tools/quality_gate.py` — validasi resolusi, durasi, dan audio `out/final.mp4` sebelum upload.
    - `python tools/publish_all.py` — upload ke 4 platform (hormati `DRY_RUN`), catat ke `state/history.json` (saat `DRY_RUN=false`), dan kirim laporan Telegram otomatis.
    - `python tools/notify_telegram.py --message "..."` — kirim notifikasi error khusus ke Telegram.
-6. **Keamanan:** Jangan pernah commit `.env`, API key, atau token ke GitHub. Hanya commit pembaruan `state/history.json` setelah upload live berhasil.
+8. **Keamanan:** Jangan pernah commit `.env`, API key, atau token ke GitHub. Hanya commit pembaruan `state/history.json` setelah upload live berhasil.

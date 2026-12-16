@@ -20,13 +20,13 @@ Jalankan produksi dan publikasi 1 video motion graphic vertikal 9:16 harian untu
 3. VOICEOVER GEMINI TTS CHARON (TANPA EDGE-TTS)
    - Jalankan `python tools/build_voiceover.py`.
    - ATURAN KETAT: Jangan pernah fallback ke `edge-tts`. Jika keluar exit code 42, skrip sudah mengirim laporan ke Telegram—segera HENTIKAN tugas.
-   - Jika durasi audio melebihi 57.5 detik, persingkat sedikit naskahnya lalu jalankan ulang `python tools/build_voiceover.py`.
+   - Jika durasi audio di bawah 14 detik atau melebihi 57.5 detik, sesuaikan panjang naskahnya lalu jalankan ulang `python tools/build_voiceover.py`.
 
 4. DESAIN KUSTOM REMOTION & RENDER 9:16
-   - Perbarui atau kustomisasi visual di `remotion-app/src/` sesuai topik hari ini mengikuti seluruh standar ZR Motion (palet Violet-Cyan-Amber+Grey `#07080F`, 9:16 Safe-Zone, `CameraRig`, `AtmosphereLayer`, `FluidCard`, `KineticText`, visual wajib per beat via `PhoneMockup`/`LaptopMockup`/SVG diagram animasi, audio `vo.mp3` + `bgm.mp3` ducked + SFX `whoosh.mp3`/`focus.mp3`, dan watermark `badge-zamallrock-glass.png`).
-   - Buat folder `out/` dan render 1 frame uji coba + video final dari folder `remotion-app/`:
-     - Simpan props `{"episode": <isi episode.json>}` ke `../out/remotion_props.json`
+   - Perbarui atau kustomisasi visual di `remotion-app/src/` sesuai topik hari ini mengikuti seluruh standar ZR Motion (palet Violet-Cyan-Amber+Grey `#060714`, 9:16 Safe-Zone, `CameraRig`, `AtmosphereLayer`, `FluidCard`, `KineticText`, `SceneCaptions` dark pill highlight kata `#C084FC` sinkron `episode.caption_lines`, visual wajib per beat via `PhoneMockup`/`LaptopMockup`/SVG diagram animasi, maskot `<RobotZRBuddy cues={[...]} />` mengikuti penjelasan & peek setengah kepala, audio `vo.mp3` + `bgm.mp3` ducked + SFX `whoosh.mp3`/`focus.mp3`, dan watermark `badge-zamallrock-glass.png`).
+   - Dari root repo, pastikan `mkdir -p out`, simpan props `{"episode": <isi episode.json>}` ke `out/remotion_props.json`, lalu jalankan dari folder `remotion-app/`:
      - `npx remotion still AutoVideo ../out/qa.png --frame=45 --props=../out/remotion_props.json`
+     - Periksa `out/qa.png` untuk memastikan tidak ada teks terpotong atau menumpuk.
      - `npx remotion render AutoVideo ../out/final.mp4 --image-format=png --crf=15 --x264-preset=medium --codec=h264 --audio-codec=aac --audio-bitrate=192k --pixel-format=yuv420p --color-space=bt709 --props=../out/remotion_props.json`
 
 5. QUALITY GATE & PERBAIKAN OTOMATIS

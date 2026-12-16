@@ -35,11 +35,13 @@ import {
   PulseBeacon,
 } from "./motion/MotionFX";
 import { PhoneMockup } from "./motion/PhoneMockup";
+import { BuddyCue, RobotZRBuddy } from "./motion/RobotZRBuddy";
+import { SceneCaptions, buildAutoCaptionLines } from "./motion/SceneCaptions";
 import { EASE, SPRING, progressBetween } from "./motion/easing";
 import { AccentName, AutoVideoProps, SceneItem } from "./types";
 
 const PALETTE = {
-  bgDeep: "#07080F",
+  bgDeep: "#060714",
   violet: "#8B5CF6",
   violetLight: "#A78BFA",
   cyan: "#22D3EE",
@@ -482,23 +484,23 @@ const SceneBeat: React.FC<{
         noExit={isLast}
         driftScale={0.04}
       >
-        {/* 9:16 Safe-Zone Container (art-direction.md) */}
+        {/* 9:16 Safe-Zone Container — generous bottom clearance above SceneCaptions (bottom: 396px) */}
         <div
           style={{
             width: "100%",
             height: "100%",
             boxSizing: "border-box",
             paddingTop: 225,
-            paddingBottom: 480,
+            paddingBottom: 560,
             paddingLeft: 64,
             paddingRight: 112,
             display: "flex",
             flexDirection: "column",
-            justifyContent: "space-between",
+            gap: 24,
           }}
         >
           {/* Top Header & Kinetic Headline */}
-          <div style={{ display: "flex", flexDirection: "column", gap: 18 }}>
+          <div style={{ display: "flex", flexDirection: "column", gap: 18, flexShrink: 0 }}>
             <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
               <div style={{ position: "relative", width: 28, height: 28, display: "flex", alignItems: "center", justifyContent: "center" }}>
                 <PulseBeacon color={primary} size={28} startFrame={2} />
@@ -555,53 +557,145 @@ const SceneBeat: React.FC<{
             </MaskedLineReveal>
           </div>
 
-          {/* Mandatory Beat Visual */}
-          <div style={{ marginTop: 20 }}>
+          {/* Mandatory Beat Visual — centered cleanly in mid-stage, well above subtitle pill */}
+          <div
+            style={{
+              flex: 1,
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              width: "100%",
+            }}
+          >
             <SceneVisual scene={scene} primary={primary} secondary={secondary} />
           </div>
         </div>
       </CameraRig>
 
-      {/* Safe-Zone Subtitle Pill (bottom: 396px) */}
-      {(scene.subtitle_text || scene.subline) && (
-        <div
-          style={{
-            position: "absolute",
-            left: 64,
-            right: 112,
-            bottom: 396,
-            display: "flex",
-            justifyContent: "center",
-          }}
-        >
-          <div
-            style={{
-              padding: "12px 24px",
-              borderRadius: 16,
-              background: "rgba(7, 8, 15, 0.82)",
-              border: `1px solid ${primary}44`,
-              backdropFilter: "blur(8px)",
-            }}
-          >
-            <span
-              style={{
-                fontFamily: "'Plus Jakarta Sans', sans-serif",
-                fontSize: 27,
-                fontWeight: 700,
-                color: PALETTE.textMain,
-                textAlign: "center",
-                display: "block",
-              }}
-            >
-              {scene.subtitle_text || scene.subline}
-            </span>
-          </div>
-        </div>
-      )}
-
       <LightSweepOverlay color={primary} startFrame={2} durationFrames={20} />
     </AbsoluteFill>
   );
+};
+
+const buildBuddyCues = (
+  timedScenes: Array<{ scene: SceneItem; from: number; dur: number }>,
+): BuddyCue[] => {
+  const cues: BuddyCue[] = [
+    {
+      frame: 0,
+      x: 688,
+      y: 1557,
+      size: 118,
+      pose: "stand",
+      mood: "excited",
+      lookX: -0.5,
+      zIndex: 42,
+    },
+  ];
+
+  timedScenes.forEach(({ scene, from, dur }, idx) => {
+    const enterCueFrame = idx === 0 ? Math.min(24, Math.max(12, Math.round(dur * 0.2))) : from + 6;
+    const reactFrame = from + Math.min(44, Math.max(20, Math.round(dur * 0.45)));
+    const isLast = idx === timedScenes.length - 1;
+
+    if (scene.visual_type === "phone") {
+      cues.push({
+        frame: enterCueFrame,
+        x: 42,
+        y: 860,
+        size: 142,
+        pose: "peek-left",
+        mood: "curious",
+        lookX: 1,
+        lookY: 0.1,
+      });
+      cues.push({
+        frame: reactFrame,
+        x: 42,
+        y: 850,
+        size: 146,
+        pose: "peek-left",
+        mood: "happy",
+        lookX: 1,
+        lookY: 0.25,
+      });
+    } else if (scene.visual_type === "laptop") {
+      // Centered laptop top bezel sits ~675px from top inside the mid-stage flex container
+      cues.push({
+        frame: enterCueFrame,
+        x: 780,
+        y: 648,
+        size: 140,
+        pose: "peek-behind-top",
+        mood: "curious",
+        lookX: -0.5,
+        lookY: 0.85,
+        zIndex: 15,
+      });
+      cues.push({
+        frame: reactFrame,
+        x: 780,
+        y: 642,
+        size: 144,
+        pose: "peek-behind-top",
+        mood: "excited",
+        lookX: -0.35,
+        lookY: 0.7,
+        zIndex: 15,
+      });
+    } else {
+      const mod = idx % 3;
+      if (mod === 0) {
+        cues.push({
+          frame: enterCueFrame,
+          x: 1038,
+          y: 560,
+          size: 144,
+          pose: "peek-right",
+          mood: "peek",
+          lookX: -1,
+          lookY: 0.25,
+        });
+      } else if (mod === 1) {
+        cues.push({
+          frame: enterCueFrame,
+          x: 42,
+          y: 640,
+          size: 142,
+          pose: "peek-left",
+          mood: "curious",
+          lookX: 1,
+          lookY: 0.35,
+        });
+      } else {
+        cues.push({
+          frame: enterCueFrame,
+          x: 1038,
+          y: 680,
+          size: 142,
+          pose: "peek-right",
+          mood: "happy",
+          lookX: -1,
+          lookY: 0.2,
+        });
+      }
+    }
+
+    if (isLast) {
+      cues.push({
+        frame: from + Math.max(30, Math.round(dur * 0.65)),
+        x: 392,
+        y: 1557,
+        size: 118,
+        pose: "stand",
+        mood: "happy",
+        lookX: 0.5,
+        zIndex: 42,
+      });
+    }
+  });
+
+  return cues;
 };
 
 export const AutoVideo: React.FC<AutoVideoProps> = ({ episode }) => {
@@ -619,6 +713,19 @@ export const AutoVideo: React.FC<AutoVideoProps> = ({ episode }) => {
     cursor += dur;
     return { scene, from, dur };
   });
+
+  const buddyCues = buildBuddyCues(timedScenes);
+  const captionLines =
+    episode.caption_lines && episode.caption_lines.length > 0
+      ? episode.caption_lines
+      : timedScenes.flatMap(({ scene, from, dur }) =>
+          buildAutoCaptionLines(
+            scene.subtitle_text || scene.subline || "",
+            from + 6,
+            Math.max(36, dur - 14),
+            5,
+          ),
+        );
 
   return (
     <AbsoluteFill style={{ backgroundColor: PALETTE.bgDeep }}>
@@ -647,6 +754,17 @@ export const AutoVideo: React.FC<AutoVideoProps> = ({ episode }) => {
         </Sequence>
       ))}
 
+      {/* @zamallrock Signature Word-Highlight Caption Pill (9:16 Safe-Zone bottom: 396px) */}
+      <SceneCaptions
+        lines={captionLines}
+        accentColor="#C084FC"
+        bottomPx={396}
+        paddingLeftPx={52}
+        paddingRightPx={104}
+        maxWidthPx={920}
+        fontSizePx={34}
+      />
+
       {/* Mandatory @zamallrock Glass Pill Watermark (9:16 Safe-Zone bottom: 330px) */}
       <div
         style={{
@@ -657,6 +775,7 @@ export const AutoVideo: React.FC<AutoVideoProps> = ({ episode }) => {
           display: "flex",
           justifyContent: "center",
           pointerEvents: "none",
+          zIndex: 40,
         }}
       >
         <Img
@@ -664,6 +783,9 @@ export const AutoVideo: React.FC<AutoVideoProps> = ({ episode }) => {
           style={{ width: 180, opacity: 0.9 }}
         />
       </div>
+
+      {/* Mandatory Roaming Robot ZR Mascot Companion */}
+      <RobotZRBuddy cues={buddyCues} is9x16SafeZone size={118} />
     </AbsoluteFill>
   );
 };

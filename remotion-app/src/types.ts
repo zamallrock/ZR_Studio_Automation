@@ -1,6 +1,18 @@
 export type VisualType = "phone" | "laptop" | "diagram";
 export type AccentName = "violet" | "cyan" | "amber";
 
+export interface CaptionToken {
+  text: string;
+  startFrame: number;
+  endFrame: number;
+}
+
+export interface CaptionLine {
+  startFrame: number;
+  endFrame: number;
+  tokens: CaptionToken[];
+}
+
 export interface SceneItem {
   id: string;
   headline: string;
@@ -33,12 +45,13 @@ export interface EpisodeData {
   voiceover_script: string;
   scenes: SceneItem[];
   captions: EpisodeCaptions;
+  caption_lines?: CaptionLine[];
   audio_duration_sec?: number;
   fps?: number;
   total_frames?: number;
   has_voiceover?: boolean;
 }
 
-export interface AutoVideoProps {
+export type AutoVideoProps = {
   episode: EpisodeData;
-}
+} & Record<string, unknown>;
