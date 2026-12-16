@@ -6,11 +6,21 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-DEFAULT_VIDEO = ROOT / "out" / "final.mp4"
-QC_REPORT_PATH = ROOT / "out" / "qc_report.json"
 
 
-def verify_video(video_path: Path) -> dict:
+def detect_black_frames(video_path: Path) -> list[str]:
+    proc = subprocess.run(
+        [
+            "ffmpeg", "-i", str(video_path),
+            "-vf", "blackdetect=d=0.05:pic_th=0.98",
+            "-an", "-f", "null", "-",
+        ],
+        capture_output=True, text=True,
+    )
+    return [line.strip() for line in proc.stderr.splitlines() if "black_start" in line]
+
+
+def verify_video(video_path: Path, report_path: Path) -> dict:
     if not video_path.exists():
         raise RuntimeError(f"QC GAGAL: File video tidak ditemukan di {video_path}")
 
@@ -59,7 +69,11 @@ def verify_video(video_path: Path) -> dict:
     match = re.search(r"mean_volume:\s*(-?\d+(?:\.\d+)?)\s*dB", vol_proc.stderr)
     mean_db = float(match.group(1)) if match else -99.0
     if mean_db < -42.0:
-        raise RuntimeError(f"QC GAGAL: Audio terlalu pelan/bisu ({mean_db} dB).")
+        raise RuntimeError(f"QC GAGAL: Audio terlalu pelan atau bisu ({mean_db} dB).")
+
+    black_hits = detect_black_frames(video_path)
+    if black_hits:
+        raise RuntimeError(f"QC GAGAL: Terdeteksi black flash atau frame hitam: {black_hits[0]}")
 
     report = {
         "ok": True,
@@ -69,19 +83,25 @@ def verify_video(video_path: Path) -> dict:
         "duration_sec": round(duration, 2),
         "size_mb": round(size_mb, 2),
         "mean_volume_db": mean_db,
+        "black_frame_events": 0,
     }
-    QC_REPORT_PATH.parent.mkdir(parents=True, exist_ok=True)
-    QC_REPORT_PATH.write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
+    report_path.parent.mkdir(parents=True, exist_ok=True)
+    report_path.write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
     return report
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Validasi teknis MP4 sebelum upload ke 4 platform.")
-    parser.add_argument("--video", default=str(DEFAULT_VIDEO), help="Path ke file MP4")
+    parser = argparse.ArgumentParser(description="Validasi teknis MP4 (termasuk anti-black-frame) sebelum upload.")
+    parser.add_argument("--mode", choices=["motion", "cartoon"], default="motion", help="Jalur konten: motion atau cartoon")
+    parser.add_argument("--video", help="Path ke file MP4 (opsional, default out/<mode>/final.mp4)")
+    parser.add_argument("--report", help="Path output qc_report.json (opsional, default out/<mode>/qc_report.json)")
     args = parser.parse_args()
 
+    video_path = Path(args.video) if args.video else ROOT / "out" / args.mode / "final.mp4"
+    report_path = Path(args.report) if args.report else ROOT / "out" / args.mode / "qc_report.json"
+
     try:
-        report = verify_video(Path(args.video))
+        report = verify_video(video_path, report_path)
         print(json.dumps(report, indent=2, ensure_ascii=False))
     except Exception as e:
         print(f"ERROR: {e}", file=sys.stderr)

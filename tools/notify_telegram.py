@@ -118,13 +118,14 @@ def send_telegram_photo(photo_path: Path, caption: str) -> bool:
 
 def format_report(report: dict) -> str:
     dry_run = bool(report.get("dry_run", True))
-    mode_tag = "🧪 DRY-RUN" if dry_run else "🚀 LIVE"
+    run_tag = "DRY-RUN" if dry_run else "LIVE"
+    content_mode = str(report.get("mode", "motion")).upper()
     topic = html.escape(str(report.get("topic", "-")))
     qc = report.get("qc") or {}
     publish = report.get("publish") or {}
 
     lines = [
-        f"<b>{mode_tag} | Laporan Video Harian @zamallrock</b>",
+        f"<b>[{run_tag}] ZR Studio Automation ({content_mode}) @zamallrock</b>",
         f"<b>Topik:</b> {topic}",
     ]
     if qc:

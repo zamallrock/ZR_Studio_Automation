@@ -1,6 +1,6 @@
 import React from "react";
 import { AbsoluteFill, interpolate, spring, useCurrentFrame, useVideoConfig } from "remotion";
-import { EASE, SPRING, progressBetween } from "./easing";
+import { EASE, SPRING, progressBetween } from "../shared/easing";
 
 export interface PulseBeaconProps {
   color: string;

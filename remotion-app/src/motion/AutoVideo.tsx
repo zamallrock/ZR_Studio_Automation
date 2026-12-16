@@ -20,24 +20,24 @@ import {
   Workflow,
   Zap,
 } from "lucide-react";
-import { AtmosphereLayer } from "./motion/AtmosphereLayer";
-import { CameraRig, CameraTransitionStyle } from "./motion/CameraRig";
-import { FluidCard } from "./motion/FluidCard";
+import { AtmosphereLayer } from "./AtmosphereLayer";
+import { CameraRig, CameraTransitionStyle } from "./CameraRig";
+import { FluidCard } from "./FluidCard";
 import {
   KineticWordStream,
   MaskedLineReveal,
   RollingCounter,
-} from "./motion/KineticText";
-import { LaptopMockup } from "./motion/LaptopMockup";
+} from "./KineticText";
+import { LaptopMockup } from "./LaptopMockup";
 import {
   KineticAccentBar,
   LightSweepOverlay,
   PulseBeacon,
-} from "./motion/MotionFX";
-import { PhoneMockup } from "./motion/PhoneMockup";
-import { BuddyCue, RobotZRBuddy } from "./motion/RobotZRBuddy";
-import { SceneCaptions, buildAutoCaptionLines } from "./motion/SceneCaptions";
-import { EASE, SPRING, progressBetween } from "./motion/easing";
+} from "./MotionFX";
+import { PhoneMockup } from "./PhoneMockup";
+import { BuddyCue, RobotZRBuddy } from "./RobotZRBuddy";
+import { SceneCaptions, buildAutoCaptionLines } from "../shared/SceneCaptions";
+import { EASE, SPRING, progressBetween } from "../shared/easing";
 import { AccentName, AutoVideoProps, SceneItem } from "./types";
 
 const PALETTE = {
@@ -739,7 +739,10 @@ export const AutoVideo: React.FC<AutoVideoProps> = ({ episode }) => {
       {/* Ducked BGM + Gemini TTS Charon Voiceover */}
       <Audio src={staticFile("audio/bgm.mp3")} volume={0.14} loop />
       {episode.has_voiceover !== false && (
-        <Audio src={staticFile("audio/vo.mp3")} volume={1.0} />
+        <Audio
+          src={staticFile(episode.voiceover_file || "audio/vo_motion.mp3")}
+          volume={1.0}
+        />
       )}
 
       {timedScenes.map(({ scene, from, dur }, idx) => (

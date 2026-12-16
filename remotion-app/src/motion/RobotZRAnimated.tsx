@@ -1,6 +1,6 @@
 import React from "react";
 import { interpolate, spring, useCurrentFrame, useVideoConfig } from "remotion";
-import { EASE, SPRING } from "./easing";
+import { EASE, SPRING } from "../shared/easing";
 
 export const LOOP_FRAMES = 90; // 3.0s seamless loop @ 30fps
 

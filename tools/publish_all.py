@@ -18,12 +18,26 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 from tools.notify_telegram import format_report, send_telegram, send_telegram_photo  # noqa: E402
 
-EPISODE_PATH = ROOT / "remotion-app" / "public" / "data" / "episode.json"
-HISTORY_PATH = ROOT / "state" / "history.json"
-DEFAULT_VIDEO = ROOT / "out" / "final.mp4"
-DEFAULT_THUMBNAIL = ROOT / "out" / "thumbnail.jpg"
-QC_REPORT_PATH = ROOT / "out" / "qc_report.json"
-PUBLISH_REPORT_PATH = ROOT / "out" / "publish_report.json"
+MODE_DEFAULTS = {
+    "motion": {
+        "episode": ROOT / "remotion-app" / "public" / "data" / "motion_episode.json",
+        "history": ROOT / "content" / "motion" / "history.json",
+        "video": ROOT / "out" / "motion" / "final.mp4",
+        "thumbnail": ROOT / "out" / "motion" / "thumbnail.jpg",
+        "qc_report": ROOT / "out" / "motion" / "qc_report.json",
+        "publish_report": ROOT / "out" / "motion" / "publish_report.json",
+        "yt_category_id": "28",
+    },
+    "cartoon": {
+        "episode": ROOT / "remotion-app" / "public" / "data" / "cartoon_episode.json",
+        "history": ROOT / "content" / "cartoon" / "history.json",
+        "video": ROOT / "out" / "cartoon" / "final.mp4",
+        "thumbnail": ROOT / "out" / "cartoon" / "thumbnail.jpg",
+        "qc_report": ROOT / "out" / "cartoon" / "qc_report.json",
+        "publish_report": ROOT / "out" / "cartoon" / "publish_report.json",
+        "yt_category_id": "27",
+    },
+}
 
 
 def _env(name: str) -> str:
@@ -90,7 +104,6 @@ def build_youtube_metadata(captions: dict) -> tuple[str, str, list[str]]:
     desc_hashtags = re.findall(r"#([A-Za-z0-9_]+)", description)
     extra_clean = [re.sub(r"^#+", "", str(t).strip()) for t in raw_extra_tags if str(t).strip()]
 
-    # Deduplicate all tags case-insensitively while preserving order
     yt_tags: list[str] = []
     seen_lower: set[str] = set()
     tags_char_budget = 0
@@ -108,7 +121,6 @@ def build_youtube_metadata(captions: dict) -> tuple[str, str, list[str]]:
         yt_tags.append(clean)
         tags_char_budget += cost
 
-    # Keep base text <= 98 chars and ensure up to 4 visible #hashtags fit in Shorts title
     base_title = re.sub(r"\s*#[A-Za-z0-9_]+", "", raw_title).strip()
     selected_title_tags: list[str] = []
     seen_title_lower: set[str] = set()
@@ -137,7 +149,12 @@ def build_youtube_metadata(captions: dict) -> tuple[str, str, list[str]]:
     return title, description, yt_tags
 
 
-def publish_youtube(video_path: Path, captions: dict, thumbnail_path: Path | None = None) -> str:
+def publish_youtube(
+    video_path: Path,
+    captions: dict,
+    thumbnail_path: Path | None = None,
+    category_id: str = "28",
+) -> str:
     creds = Credentials(
         token=None,
         refresh_token=_env("YOUTUBE_REFRESH_TOKEN"),
@@ -151,7 +168,7 @@ def publish_youtube(video_path: Path, captions: dict, thumbnail_path: Path | Non
     snippet = {
         "title": title,
         "description": description,
-        "categoryId": "28",
+        "categoryId": category_id,
     }
     if yt_tags:
         snippet["tags"] = yt_tags
@@ -194,11 +211,7 @@ def publish_instagram(public_url: str, caption: str, cover_url: str | None = Non
     if cover_url:
         media_data["cover_url"] = cover_url
 
-    r1 = requests.post(
-        f"{base}/{ig_id}/media",
-        data=media_data,
-        timeout=60,
-    )
+    r1 = requests.post(f"{base}/{ig_id}/media", data=media_data, timeout=60)
     _raise_with_body(r1, "IG create media")
     creation_id = r1.json()["id"]
 
@@ -299,7 +312,6 @@ def publish_facebook(video_path: Path, caption: str, thumbnail_path: Path | None
 
 
 def get_tiktok_access_token() -> str:
-    """Refresh 24h TikTok access token automatically if refresh credentials are set."""
     if _has_all("TIKTOK_REFRESH_TOKEN", "TIKTOK_CLIENT_KEY", "TIKTOK_CLIENT_SECRET"):
         resp = requests.post(
             "https://open.tiktokapis.com/v2/oauth/token/",
@@ -394,38 +406,52 @@ def publish_tiktok(video_path: Path, caption: str) -> str:
     return f"{label} (ID: {publish_id})"
 
 
-def append_history(episode: dict, qc: dict, publish: dict):
-    HISTORY_PATH.parent.mkdir(parents=True, exist_ok=True)
+def append_history(history_path: Path, mode: str, episode: dict, qc: dict, publish: dict):
+    history_path.parent.mkdir(parents=True, exist_ok=True)
     data = (
-        json.loads(HISTORY_PATH.read_text(encoding="utf-8"))
-        if HISTORY_PATH.exists()
+        json.loads(history_path.read_text(encoding="utf-8"))
+        if history_path.exists()
         else {"episodes": []}
     )
     wib = datetime.timezone(datetime.timedelta(hours=7))
-    data["episodes"].append({
+    entry = {
         "date": episode.get("date") or datetime.datetime.now(wib).strftime("%Y-%m-%d"),
         "timestamp_wib": datetime.datetime.now(wib).isoformat(),
+        "mode": mode,
         "topic": episode.get("topic", "-"),
         "duration_sec": qc.get("duration_sec"),
         "publish": publish,
-    })
-    HISTORY_PATH.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
+    }
+    if episode.get("pillar"):
+        entry["pillar"] = episode["pillar"]
+    data["episodes"].append(entry)
+    history_path.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Upload MP4 ke 4 platform + simpan riwayat + kirim laporan Telegram.")
-    parser.add_argument("--video", default=str(DEFAULT_VIDEO), help="Path ke file MP4")
-    parser.add_argument("--thumbnail", default=str(DEFAULT_THUMBNAIL), help="Path opsional ke thumbnail JPEG")
-    parser.add_argument("--episode", default=str(EPISODE_PATH), help="Path ke episode.json")
+    parser = argparse.ArgumentParser(
+        description="Upload MP4 ke 4 akun @zamallrock + simpan riwayat per jalur konten + laporan Telegram."
+    )
+    parser.add_argument("--mode", choices=["motion", "cartoon"], default="motion", help="Jalur konten: motion atau cartoon")
+    parser.add_argument("--video", help="Path ke file MP4 (default out/<mode>/final.mp4)")
+    parser.add_argument("--thumbnail", help="Path ke thumbnail JPEG (default out/<mode>/thumbnail.jpg)")
+    parser.add_argument("--episode", help="Path ke JSON episode (default sesuai --mode)")
+    parser.add_argument("--history", help="Path ke history.json (default content/<mode>/history.json)")
     parser.add_argument("--no-notify", action="store_true", help="Jangan kirim laporan Telegram otomatis")
     args = parser.parse_args()
 
-    video_path = Path(args.video)
-    thumb_path = Path(args.thumbnail) if args.thumbnail else None
+    cfg = MODE_DEFAULTS[args.mode]
+    video_path = Path(args.video) if args.video else cfg["video"]
+    thumb_path = Path(args.thumbnail) if args.thumbnail else cfg["thumbnail"]
+    ep_path = Path(args.episode) if args.episode else cfg["episode"]
+    history_path = Path(args.history) if args.history else cfg["history"]
+    qc_path = cfg["qc_report"]
+    publish_report_path = cfg["publish_report"]
+
     has_thumb = bool(thumb_path and thumb_path.is_file())
-    episode = json.loads(Path(args.episode).read_text(encoding="utf-8"))
+    episode = json.loads(ep_path.read_text(encoding="utf-8"))
     captions = episode.get("captions") or {}
-    qc = json.loads(QC_REPORT_PATH.read_text(encoding="utf-8")) if QC_REPORT_PATH.exists() else {}
+    qc = json.loads(qc_path.read_text(encoding="utf-8")) if qc_path.exists() else {}
     dry_run = (_env("DRY_RUN") or "true").lower() == "true"
 
     if dry_run:
@@ -464,7 +490,9 @@ def main():
 
         try:
             if yt_ready:
-                tasks["youtube"] = lambda: publish_youtube(video_path, captions, active_thumb)
+                tasks["youtube"] = lambda: publish_youtube(
+                    video_path, captions, active_thumb, cfg["yt_category_id"]
+                )
             else:
                 results["youtube"] = {"ok": True, "skipped": True, "detail": "Dilewati (credential YouTube belum diisi)"}
 
@@ -503,17 +531,18 @@ def main():
 
         any_published = any(v.get("ok") and not v.get("skipped") for v in results.values())
         if any_published:
-            append_history(episode, qc, results)
+            append_history(history_path, args.mode, episode, qc, results)
 
     report = {
+        "mode": args.mode,
         "dry_run": dry_run,
         "topic": episode.get("topic", "-"),
         "qc": qc,
         "thumbnail": str(thumb_path) if has_thumb else None,
         "publish": results,
     }
-    PUBLISH_REPORT_PATH.parent.mkdir(parents=True, exist_ok=True)
-    PUBLISH_REPORT_PATH.write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
+    publish_report_path.parent.mkdir(parents=True, exist_ok=True)
+    publish_report_path.write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
     print(json.dumps(report, indent=2, ensure_ascii=False))
 
     if not args.no_notify:

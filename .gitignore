@@ -1,9 +1,14 @@
 .env
 *.env
 .agents/skills/zr-motion/scripts/.env
+.agents/skills/zr-cartoon/scripts/.env
 out/
 remotion-app/node_modules/
 remotion-app/public/audio/vo.mp3
+remotion-app/public/audio/vo_motion.mp3
+remotion-app/public/audio/vo_cartoon.mp3
 remotion-app/public/data/episode.json
+remotion-app/public/data/motion_episode.json
+remotion-app/public/data/cartoon_episode.json
 __pycache__/
 *.pyc

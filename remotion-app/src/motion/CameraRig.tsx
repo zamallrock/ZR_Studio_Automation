@@ -1,6 +1,6 @@
 import React from "react";
 import { AbsoluteFill, interpolate, useCurrentFrame, useVideoConfig } from "remotion";
-import { EASE, curveVelocity, microFloat, progressBetween } from "./easing";
+import { EASE, curveVelocity, microFloat, progressBetween } from "../shared/easing";
 
 export type CameraTransitionStyle =
   | "zoom-in"

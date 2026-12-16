@@ -1,6 +1,6 @@
 import React from "react";
 import { interpolate, useCurrentFrame, useVideoConfig } from "remotion";
-import { EASE, SPRING, microFloat, progressBetween, staggeredSpring } from "./easing";
+import { EASE, SPRING, microFloat, progressBetween, staggeredSpring } from "../shared/easing";
 
 export interface FluidCardProps {
   children: React.ReactNode;

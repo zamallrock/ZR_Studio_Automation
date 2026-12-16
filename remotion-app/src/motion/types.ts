@@ -53,6 +53,7 @@ export interface SceneItem {
 export interface EpisodeCaptions {
   youtube_title: string;
   youtube_description: string;
+  youtube_tags?: string[];
   tiktok: string;
   instagram: string;
   facebook: string;
@@ -71,6 +72,7 @@ export interface EpisodeData {
   fps?: number;
   total_frames?: number;
   has_voiceover?: boolean;
+  voiceover_file?: string;
 }
 
 export type AutoVideoProps = {

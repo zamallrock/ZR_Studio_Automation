@@ -1,6 +1,6 @@
 import React from "react";
 import { AbsoluteFill, interpolate, useCurrentFrame, useVideoConfig } from "remotion";
-import { microFloat } from "./easing";
+import { microFloat } from "../shared/easing";
 
 export interface AtmosphereLayerProps {
   primaryColor: string;

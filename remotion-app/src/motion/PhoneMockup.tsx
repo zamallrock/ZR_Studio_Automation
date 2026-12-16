@@ -1,6 +1,6 @@
 import React from "react";
 import { interpolate, spring, useCurrentFrame, useVideoConfig } from "remotion";
-import { EASE, SPRING, microFloat, progressBetween } from "./easing";
+import { EASE, SPRING, microFloat, progressBetween } from "../shared/easing";
 
 export interface TapCue {
   /** Relative frame inside the Sequence when the finger tap hits */

@@ -1,6 +1,6 @@
 import React from "react";
 import { AbsoluteFill, Img, staticFile } from "remotion";
-import { RobotMood, RobotZRAnimated } from "./motion/RobotZRAnimated";
+import { RobotMood, RobotZRAnimated } from "./RobotZRAnimated";
 import { AutoVideoProps, PlatformName, ThumbnailConfig } from "./types";
 
 // Unified single-brand @zamallrock thumbnail palette (consistent Violet across all posts & platforms)
