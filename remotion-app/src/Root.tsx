@@ -1,5 +1,6 @@
 import React from "react";
-import { Composition } from "remotion";
+import { Composition, Still } from "remotion";
+import { AutoThumbnail } from "./AutoThumbnail";
 import { AutoVideo } from "./AutoVideo";
 import { AutoVideoProps, EpisodeData } from "./types";
 
@@ -66,25 +67,34 @@ const DEFAULT_EPISODE: EpisodeData = {
 
 export const RemotionRoot: React.FC = () => {
   return (
-    <Composition
-      id="AutoVideo"
-      component={AutoVideo}
-      durationInFrames={450}
-      fps={30}
-      width={1080}
-      height={1920}
-      defaultProps={{ episode: DEFAULT_EPISODE } as AutoVideoProps}
-      calculateMetadata={({ props }) => {
-        const ep = props.episode || DEFAULT_EPISODE;
-        const fps = ep.fps || 30;
-        const frames = Math.max(90, Math.min(1770, ep.total_frames || 450));
-        return {
-          durationInFrames: frames,
-          fps,
-          width: 1080,
-          height: 1920,
-        };
-      }}
-    />
+    <>
+      <Composition
+        id="AutoVideo"
+        component={AutoVideo}
+        durationInFrames={450}
+        fps={30}
+        width={1080}
+        height={1920}
+        defaultProps={{ episode: DEFAULT_EPISODE } as AutoVideoProps}
+        calculateMetadata={({ props }) => {
+          const ep = props.episode || DEFAULT_EPISODE;
+          const fps = ep.fps || 30;
+          const frames = Math.max(90, Math.min(1770, ep.total_frames || 450));
+          return {
+            durationInFrames: frames,
+            fps,
+            width: 1080,
+            height: 1920,
+          };
+        }}
+      />
+      <Still
+        id="AutoThumbnail"
+        component={AutoThumbnail}
+        width={1080}
+        height={1920}
+        defaultProps={{ episode: DEFAULT_EPISODE } as AutoVideoProps}
+      />
+    </>
   );
 };

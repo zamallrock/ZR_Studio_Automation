@@ -16,11 +16,12 @@ from googleapiclient.http import MediaFileUpload
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
-from tools.notify_telegram import format_report, send_telegram  # noqa: E402
+from tools.notify_telegram import format_report, send_telegram, send_telegram_photo  # noqa: E402
 
 EPISODE_PATH = ROOT / "remotion-app" / "public" / "data" / "episode.json"
 HISTORY_PATH = ROOT / "state" / "history.json"
 DEFAULT_VIDEO = ROOT / "out" / "final.mp4"
+DEFAULT_THUMBNAIL = ROOT / "out" / "thumbnail.jpg"
 QC_REPORT_PATH = ROOT / "out" / "qc_report.json"
 PUBLISH_REPORT_PATH = ROOT / "out" / "publish_report.json"
 
@@ -63,11 +64,11 @@ def r2_client():
     )
 
 
-def upload_temp_r2(video_path: Path) -> tuple[str, str]:
-    key = f"reels/{uuid.uuid4().hex}.mp4"
+def upload_temp_r2(file_path: Path, ext: str = "mp4", content_type: str = "video/mp4") -> tuple[str, str]:
+    key = f"reels/{uuid.uuid4().hex}.{ext}"
     bucket = _env("R2_BUCKET_NAME")
     base = _env("R2_PUBLIC_BASE_URL").rstrip("/")
-    r2_client().upload_file(str(video_path), bucket, key, ExtraArgs={"ContentType": "video/mp4"})
+    r2_client().upload_file(str(file_path), bucket, key, ExtraArgs={"ContentType": content_type})
     return key, f"{base}/{key}"
 
 
@@ -136,7 +137,7 @@ def build_youtube_metadata(captions: dict) -> tuple[str, str, list[str]]:
     return title, description, yt_tags
 
 
-def publish_youtube(video_path: Path, captions: dict) -> str:
+def publish_youtube(video_path: Path, captions: dict, thumbnail_path: Path | None = None) -> str:
     creds = Credentials(
         token=None,
         refresh_token=_env("YOUTUBE_REFRESH_TOKEN"),
@@ -163,25 +164,39 @@ def publish_youtube(video_path: Path, captions: dict) -> str:
     }
     media = MediaFileUpload(str(video_path), mimetype="video/mp4", resumable=True)
     resp = yt.videos().insert(part="snippet,status", body=body, media_body=media).execute()
-    return f"https://youtube.com/shorts/{resp['id']}"
+    video_id = resp["id"]
+    url = f"https://youtube.com/shorts/{video_id}"
+
+    if thumbnail_path and thumbnail_path.is_file():
+        try:
+            thumb_media = MediaFileUpload(str(thumbnail_path), mimetype="image/jpeg")
+            yt.thumbnails().set(videoId=video_id, media_body=thumb_media).execute()
+            return f"{url} (+ thumbnail)"
+        except Exception as e:
+            print(f"[Publish][YouTube] Info: custom thumbnail Shorts dilewati API ({e})", file=sys.stderr)
+    return url
 
 
-def publish_instagram(public_url: str, caption: str) -> str:
+def publish_instagram(public_url: str, caption: str, cover_url: str | None = None) -> str:
     if not public_url:
         raise RuntimeError("Public R2 video URL kosong; tidak bisa upload ke Instagram Reels.")
     token = _env("META_ACCESS_TOKEN")
     ig_id = _env("IG_BUSINESS_ACCOUNT_ID")
     base = "https://graph.facebook.com/v21.0"
 
+    media_data = {
+        "media_type": "REELS",
+        "video_url": public_url,
+        "caption": caption,
+        "share_to_feed": "true",
+        "access_token": token,
+    }
+    if cover_url:
+        media_data["cover_url"] = cover_url
+
     r1 = requests.post(
         f"{base}/{ig_id}/media",
-        data={
-            "media_type": "REELS",
-            "video_url": public_url,
-            "caption": caption,
-            "share_to_feed": "true",
-            "access_token": token,
-        },
+        data=media_data,
         timeout=60,
     )
     _raise_with_body(r1, "IG create media")
@@ -223,7 +238,7 @@ def publish_instagram(public_url: str, caption: str) -> str:
     return perm.get("permalink", f"IG Media ID: {media_id}")
 
 
-def publish_facebook(video_path: Path, caption: str) -> str:
+def publish_facebook(video_path: Path, caption: str, thumbnail_path: Path | None = None) -> str:
     token = _env("META_ACCESS_TOKEN")
     page_id = _env("FB_PAGE_ID")
     base = "https://graph.facebook.com/v21.0"
@@ -264,7 +279,23 @@ def publish_facebook(video_path: Path, caption: str) -> str:
         timeout=60,
     )
     _raise_with_body(s3, "FB finish")
-    return f"https://www.facebook.com/reel/{video_id}"
+    url = f"https://www.facebook.com/reel/{video_id}"
+
+    if thumbnail_path and thumbnail_path.is_file():
+        try:
+            with open(thumbnail_path, "rb") as tf:
+                t_resp = requests.post(
+                    f"{base}/{video_id}/thumbnails",
+                    data={"is_preferred": "true", "access_token": token},
+                    files={"source": (thumbnail_path.name, tf, "image/jpeg")},
+                    timeout=60,
+                )
+            if t_resp.ok:
+                return f"{url} (+ thumbnail)"
+            print(f"[Publish][Facebook] Info: custom thumbnail dilewati ({t_resp.status_code})", file=sys.stderr)
+        except Exception as e:
+            print(f"[Publish][Facebook] Info: custom thumbnail dilewati ({e})", file=sys.stderr)
+    return url
 
 
 def get_tiktok_access_token() -> str:
@@ -323,6 +354,7 @@ def publish_tiktok(video_path: Path, caption: str) -> str:
         payload["post_info"] = {
             "title": caption[:2000],
             "privacy_level": "PUBLIC_TO_EVERYONE",
+            "video_cover_timestamp_ms": 1500,
         }
 
     init_r = requests.post(
@@ -383,21 +415,25 @@ def append_history(episode: dict, qc: dict, publish: dict):
 def main():
     parser = argparse.ArgumentParser(description="Upload MP4 ke 4 platform + simpan riwayat + kirim laporan Telegram.")
     parser.add_argument("--video", default=str(DEFAULT_VIDEO), help="Path ke file MP4")
+    parser.add_argument("--thumbnail", default=str(DEFAULT_THUMBNAIL), help="Path opsional ke thumbnail JPEG")
     parser.add_argument("--episode", default=str(EPISODE_PATH), help="Path ke episode.json")
     parser.add_argument("--no-notify", action="store_true", help="Jangan kirim laporan Telegram otomatis")
     args = parser.parse_args()
 
     video_path = Path(args.video)
+    thumb_path = Path(args.thumbnail) if args.thumbnail else None
+    has_thumb = bool(thumb_path and thumb_path.is_file())
     episode = json.loads(Path(args.episode).read_text(encoding="utf-8"))
     captions = episode.get("captions") or {}
     qc = json.loads(QC_REPORT_PATH.read_text(encoding="utf-8")) if QC_REPORT_PATH.exists() else {}
     dry_run = (_env("DRY_RUN") or "true").lower() == "true"
 
     if dry_run:
+        suffix = " (+ thumbnail)" if has_thumb else ""
         results = {
-            "youtube": {"ok": True, "detail": "DRY_RUN_OK"},
-            "instagram": {"ok": True, "detail": "DRY_RUN_OK"},
-            "facebook": {"ok": True, "detail": "DRY_RUN_OK"},
+            "youtube": {"ok": True, "detail": f"DRY_RUN_OK{suffix}"},
+            "instagram": {"ok": True, "detail": f"DRY_RUN_OK{suffix}"},
+            "facebook": {"ok": True, "detail": f"DRY_RUN_OK{suffix}"},
             "tiktok": {"ok": True, "detail": "DRY_RUN_OK"},
         }
     else:
@@ -420,18 +456,20 @@ def main():
         )
 
         results: dict[str, dict] = {}
-        r2_key = None
+        r2_keys: list[str] = []
         r2_url = None
+        r2_thumb_url = None
         tasks: dict = {}
+        active_thumb = thumb_path if has_thumb else None
 
         try:
             if yt_ready:
-                tasks["youtube"] = lambda: publish_youtube(video_path, captions)
+                tasks["youtube"] = lambda: publish_youtube(video_path, captions, active_thumb)
             else:
                 results["youtube"] = {"ok": True, "skipped": True, "detail": "Dilewati (credential YouTube belum diisi)"}
 
             if fb_ready:
-                tasks["facebook"] = lambda: publish_facebook(video_path, captions.get("facebook", ""))
+                tasks["facebook"] = lambda: publish_facebook(video_path, captions.get("facebook", ""), active_thumb)
             else:
                 results["facebook"] = {"ok": True, "skipped": True, "detail": "Dilewati (credential Facebook belum diisi)"}
 
@@ -442,8 +480,12 @@ def main():
 
             if ig_ready:
                 try:
-                    r2_key, r2_url = upload_temp_r2(video_path)
-                    tasks["instagram"] = lambda: publish_instagram(r2_url, captions.get("instagram", ""))
+                    v_key, r2_url = upload_temp_r2(video_path, ext="mp4", content_type="video/mp4")
+                    r2_keys.append(v_key)
+                    if active_thumb:
+                        t_key, r2_thumb_url = upload_temp_r2(active_thumb, ext="jpg", content_type="image/jpeg")
+                        r2_keys.append(t_key)
+                    tasks["instagram"] = lambda: publish_instagram(r2_url, captions.get("instagram", ""), r2_thumb_url)
                 except Exception as e:
                     results["instagram"] = {"ok": False, "detail": f"Gagal upload R2: {e}"}
             else:
@@ -456,8 +498,8 @@ def main():
                 except Exception as e:
                     results[platform] = {"ok": False, "detail": str(e)}
         finally:
-            if r2_key:
-                delete_temp_r2(r2_key)
+            for key in r2_keys:
+                delete_temp_r2(key)
 
         any_published = any(v.get("ok") and not v.get("skipped") for v in results.values())
         if any_published:
@@ -467,6 +509,7 @@ def main():
         "dry_run": dry_run,
         "topic": episode.get("topic", "-"),
         "qc": qc,
+        "thumbnail": str(thumb_path) if has_thumb else None,
         "publish": results,
     }
     PUBLISH_REPORT_PATH.parent.mkdir(parents=True, exist_ok=True)
@@ -474,7 +517,11 @@ def main():
     print(json.dumps(report, indent=2, ensure_ascii=False))
 
     if not args.no_notify:
-        send_telegram(format_report(report))
+        msg = format_report(report)
+        if has_thumb and thumb_path:
+            send_telegram_photo(thumb_path, msg)
+        else:
+            send_telegram(msg)
 
     if not dry_run:
         attempted = [v for v in results.values() if not v.get("skipped")]

@@ -4,6 +4,7 @@ import json
 import os
 import urllib.error
 import urllib.request
+import uuid
 from pathlib import Path
 
 
@@ -59,6 +60,62 @@ def send_telegram(message: str) -> bool:
         return False
 
 
+def _build_multipart(fields: dict[str, str], file_field: str, file_path: Path, mime: str) -> tuple[bytes, str]:
+    boundary = f"----AGYBound{uuid.uuid4().hex}"
+    chunks: list[bytes] = []
+    for k, v in fields.items():
+        chunks.append(f"--{boundary}\r\n".encode("utf-8"))
+        chunks.append(f'Content-Disposition: form-data; name="{k}"\r\n\r\n'.encode("utf-8"))
+        chunks.append(f"{v}\r\n".encode("utf-8"))
+    chunks.append(f"--{boundary}\r\n".encode("utf-8"))
+    chunks.append(
+        f'Content-Disposition: form-data; name="{file_field}"; filename="{file_path.name}"\r\n'
+        f"Content-Type: {mime}\r\n\r\n".encode("utf-8")
+    )
+    chunks.append(file_path.read_bytes())
+    chunks.append(f"\r\n--{boundary}--\r\n".encode("utf-8"))
+    return b"".join(chunks), f"multipart/form-data; boundary={boundary}"
+
+
+def send_telegram_photo(photo_path: Path, caption: str) -> bool:
+    """Send thumbnail JPEG preview with HTML caption; falls back cleanly to send_telegram."""
+    token = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
+    chat_id = os.environ.get("TELEGRAM_CHAT_ID", "").strip()
+    if not token or not chat_id:
+        print(f"[Telegram] Credential belum diset. Preview thumbnail: {photo_path}")
+        print(caption)
+        return False
+    if not photo_path.is_file():
+        return send_telegram(caption)
+
+    # Telegram sendPhoto caption limit is 1024 chars; send photo + separate text if longer
+    if len(caption) > 1000:
+        short_cap = "🖼️ Preview Auto Thumbnail @zamallrock"
+        ok_photo = send_telegram_photo(photo_path, short_cap)
+        ok_text = send_telegram(caption)
+        return ok_photo or ok_text
+
+    url = f"https://api.telegram.org/bot{token}/sendPhoto"
+    for parse_mode in ("HTML", ""):
+        fields = {"chat_id": chat_id, "caption": caption}
+        if parse_mode:
+            fields["parse_mode"] = parse_mode
+        body, content_type = _build_multipart(fields, "photo", photo_path, "image/jpeg")
+        try:
+            req = urllib.request.Request(
+                url,
+                data=body,
+                headers={"Content-Type": content_type},
+                method="POST",
+            )
+            with urllib.request.urlopen(req, timeout=30):
+                print("[Telegram] Thumbnail + laporan berhasil terkirim.")
+                return True
+        except Exception as e:
+            print(f"[Telegram] Gagal kirim foto ({parse_mode or 'plain'}): {e}")
+    return send_telegram(caption)
+
+
 def format_report(report: dict) -> str:
     dry_run = bool(report.get("dry_run", True))
     mode_tag = "🧪 DRY-RUN" if dry_run else "🚀 LIVE"
@@ -102,13 +159,21 @@ def main():
     parser = argparse.ArgumentParser(description="Kirim notifikasi ke Telegram Bot.")
     parser.add_argument("--message", "-m", help="Pesan teks HTML langsung untuk dikirim.")
     parser.add_argument("--from-report", help="Path ke out/publish_report.json untuk format otomatis.")
+    parser.add_argument("--photo", help="Path opsional ke thumbnail JPEG untuk dikirim sebagai foto preview.")
     args = parser.parse_args()
 
     if args.from_report:
         report = json.loads(Path(args.from_report).read_text(encoding="utf-8"))
-        send_telegram(format_report(report))
+        text = format_report(report)
+        if args.photo:
+            send_telegram_photo(Path(args.photo), text)
+        else:
+            send_telegram(text)
     elif args.message:
-        send_telegram(args.message)
+        if args.photo:
+            send_telegram_photo(Path(args.photo), args.message)
+        else:
+            send_telegram(args.message)
     else:
         parser.error("Berikan --message atau --from-report.")
 

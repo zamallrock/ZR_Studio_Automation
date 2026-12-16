@@ -1,5 +1,25 @@
 export type VisualType = "phone" | "laptop" | "diagram";
+export type PlatformName = "universal" | "youtube" | "instagram" | "tiktok" | "facebook";
 export type AccentName = "violet" | "cyan" | "amber";
+
+export type RobotMoodName =
+  | "idle"
+  | "curious"
+  | "happy"
+  | "excited"
+  | "peek"
+  | "wink"
+  | "starry"
+  | "giggle"
+  | "mindblown";
+
+export interface ThumbnailConfig {
+  platform?: PlatformName;
+  kicker?: string;
+  headline?: string;
+  highlight_words?: string[];
+  robot_mood?: RobotMoodName;
+}
 
 export interface CaptionToken {
   text: string;
@@ -45,6 +65,7 @@ export interface EpisodeData {
   voiceover_script: string;
   scenes: SceneItem[];
   captions: EpisodeCaptions;
+  thumbnail?: ThumbnailConfig;
   caption_lines?: CaptionLine[];
   audio_duration_sec?: number;
   fps?: number;
