@@ -467,7 +467,8 @@ const SceneBeat: React.FC<{
   totalScenes: number;
   hookBadge: string;
   durationFrames: number;
-}> = ({ scene, sceneIndex, totalScenes, hookBadge, durationFrames }) => {
+  enableAudio: boolean;
+}> = ({ scene, sceneIndex, totalScenes, hookBadge, durationFrames, enableAudio }) => {
   const { primary, secondary } = getAccentHex(scene.accent);
   const enterStyle = CAMERA_STYLES[sceneIndex % CAMERA_STYLES.length];
   const exitStyle = CAMERA_STYLES[(sceneIndex + 1) % CAMERA_STYLES.length];
@@ -476,7 +477,7 @@ const SceneBeat: React.FC<{
 
   return (
     <AbsoluteFill>
-      <Audio src={staticFile(sfxFile)} volume={0.34} />
+      {enableAudio && <Audio src={staticFile(sfxFile)} volume={0.34} />}
       <CameraRig
         enterStyle={enterStyle}
         exitStyle={exitStyle}
@@ -736,13 +737,14 @@ export const AutoVideo: React.FC<AutoVideoProps> = ({ episode }) => {
         bgDeep={PALETTE.bgDeep}
       />
 
-      {/* Ducked BGM + Gemini TTS Charon Voiceover */}
-      <Audio src={staticFile("audio/bgm.mp3")} volume={0.14} loop />
       {episode.has_voiceover !== false && (
-        <Audio
-          src={staticFile(episode.voiceover_file || "audio/vo_motion.mp3")}
-          volume={1.0}
-        />
+        <>
+          <Audio src={staticFile("audio/bgm.mp3")} volume={0.14} loop />
+          <Audio
+            src={staticFile(episode.voiceover_file || "audio/vo_motion.mp3")}
+            volume={1.0}
+          />
+        </>
       )}
 
       {timedScenes.map(({ scene, from, dur }, idx) => (
@@ -753,6 +755,7 @@ export const AutoVideo: React.FC<AutoVideoProps> = ({ episode }) => {
             totalScenes={timedScenes.length}
             hookBadge={episode.hook_badge || "AI TECH UPDATE"}
             durationFrames={dur}
+            enableAudio={episode.has_voiceover !== false}
           />
         </Sequence>
       ))}
