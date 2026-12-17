@@ -31,8 +31,8 @@ ZR_Studio_Automation/
 │   └── skills/
 │       ├── zr-motion/               # Skill lengkap Motion Tech/AI (@zamallrock)
 │       ├── zr-animation/            # Skill lengkap Animasi Multi-Style 2D (engine, skrip, & QA)
-│       ├── remotion-*/              # Skill resmi Remotion
-│       └── antislop*/               # Filter kualitas kode, UI, dan tulisan
+│       ├── remotion-best-practices/ # Router lengkap seluruh skill resmi Remotion
+│       └── antislop/                # Filter kualitas kode, UI, & tulisan (semua modul di modules/)
 ├── content/
 │   ├── motion/
 │   │   ├── AUTOMATION_PROMPT.md     # Prompt Antigravity Automations (jalur motion)

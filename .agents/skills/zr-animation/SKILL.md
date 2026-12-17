@@ -17,7 +17,7 @@ Self-contained multi-style 2D animation studio skill for `content/animation/` in
 ## Track Boundaries & References
 
 - Work strictly inside `content/animation/`, `out/animation/project/`, `zr_engine/public/data/animation_episode.json`, and `zr_engine/src/animation/`. Never touch `content/motion/`, `zr_engine/src/motion/`, or `RobotZR`.
-- Always pair with `antislop` + `antislop-copywriting` (verifiable facts, zero fabricated stats, zero em dashes, natural Indonesian storytelling) and pass `--mode animation` to scripts in `tools/`.
+- Always pair with `antislop` (including `antislop/modules/copywriting/SKILL.md` for verifiable facts, zero fabricated stats, zero em dashes, and natural Indonesian storytelling) and pass `--mode animation` to scripts in `tools/`.
 - Reference guides inside `./references/`:
   - [viral-story-formulas.md](./references/viral-story-formulas.md): hook structures and narrative pacing
   - [anti-robotic-laws.md](./references/anti-robotic-laws.md): physics timing and motion laws
