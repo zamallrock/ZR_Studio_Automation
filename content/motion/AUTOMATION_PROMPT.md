@@ -5,37 +5,42 @@ Jadwal disarankan: harian pukul **08:30 WIB** (`Asia/Jakarta`) agar selesai rend
 Salin seluruh blok di bawah ini ke kolom instruksi **Antigravity Automations**:
 
 ```text
-Jalankan produksi dan publikasi 1 video motion graphic vertikal 9:16 harian (jalur `motion`) untuk @zamallrock secara mandiri:
+Jalankan produksi dan publikasi 1 video motion graphic vertikal 9:16 harian (jalur `motion`) untuk @zamallrock secara mandiri sampai 100% ZERO ERROR:
+
+ATURAN WAJIB ZERO-ERROR & TELEGRAM:
+- JANGAN PERNAH mengirim notifikasi error ke Telegram (jangan pernah memanggil `notify_telegram.py` untuk laporan error).
+- Jika terjadi error di tahap mana pun (dependensi, skrip, voiceover, layout, render, thumbnail, quality gate, atau publish), analisis akar masalahnya, perbaiki langsung di sumbernya, lalu jalankan ulang sampai benar-benar ZERO ERROR dan seluruh pemeriksaan LULUS.
+- Telegram hanya menerima 1 laporan akhir dari `publish_all.py` setelah seluruh tahap selesai dengan sukses (0 error).
 
 1. PERSIAPAN & ATURAN
    - Jalankan `git pull origin main`.
    - Baca `AGENTS.md`, `.agents/rules/remotion.md`, `.agents/skills/zr-motion/SKILL.md`, `references/art-direction.md`, `references/motion-primitives.md`, dan `content/motion/history.json`.
-   - Pastikan `ffmpeg`, dependensi Python (`pip install -r requirements.txt`), dan Remotion (`cd remotion-app && npm install && npx remotion browser ensure`) tersedia.
+   - Pastikan `ffmpeg`, dependensi Python (`pip install -r requirements.txt`), dan Remotion (`cd remotion-app && npm install && npx remotion browser ensure`) tersedia. Jika ada dependensi yang kurang, install dan verifikasi sampai siap tanpa error.
    - Patuhi batas jalur: gunakan hanya folder `content/motion/`, skill `zr-motion`, dan kode di `remotion-app/src/motion/`. Jangan menyentuh jalur `content/animation/`.
 
 2. RISET TOPIK AI TERBARU & NASKAH (ANTI-DUPLIKAT)
    - Cari 1 topik terbaru dan faktual seputar AI, AI Agent, agent skill, plugin AI, MCP, atau perkembangan teknologi AI yang belum pernah dibahas di `content/motion/history.json`.
-   - Tulis naskah narasi Bahasa Indonesia santai bergaya kreator ("kamu", "bikin", "pakai", "biar nggak"), kalimat pendek 6-14 kata, total 105-140 kata (target durasi 38-52 detik, wajib di bawah 58 detik). Jangan mengarang angka atau statistik tanpa sumber nyata.
+   - Tulis naskah narasi Bahasa Indonesia santai bergaya kreator ("kamu", "bikin", "pakai", "biar nggak"), kalimat pendek 6-14 kata, total 100-135 kata (target durasi ideal 35-48 detik, wajib di bawah 58 detik). Jangan mengarang angka atau statistik tanpa sumber nyata.
    - Simpan data lengkap ke `remotion-app/public/data/motion_episode.json` berisi `date`, `topic`, `hook_badge`, `voiceover_script`, 5 `scenes`, `thumbnail` (`kicker`, `headline` singkat 3-5 kata, `highlight_words`, `robot_mood` pilih dari `"starry"` | `"wink"` | `"giggle"` | `"curious"` | `"mindblown"` | `"happy"`), serta `captions` (`youtube_title` maks 98 karakter termasuk 3-4 hashtag seperti `#Shorts #AI`, `youtube_description`, `youtube_tags`, `tiktok`, `instagram`, `facebook`).
 
 3. VOICEOVER GEMINI TTS CHARON (TANPA EDGE-TTS)
    - Jalankan `python tools/build_voiceover.py --mode motion`.
-   - ATURAN KETAT: Jangan pernah fallback ke `edge-tts`. Jika keluar exit code 42, skrip sudah mengirim laporan ke Telegram; hentikan tugas segera.
-   - Jika durasi audio di bawah 15 detik atau di atas 57.5 detik, sesuaikan panjang naskah lalu jalankan ulang `python tools/build_voiceover.py --mode motion`.
+   - ATURAN KETAT: Jangan pernah fallback ke `edge-tts`. Jika terkena rate limit sementara (exit code 42), tunggu 60 detik lalu coba ulangi `python tools/build_voiceover.py --mode motion` sampai berhasil dengan Gemini TTS `Charon` (tanpa mengirim notif error ke Telegram).
+   - Jika durasi audio di bawah 15 detik atau di atas 57.5 detik, sesuaikan panjang naskah lalu jalankan ulang `python tools/build_voiceover.py --mode motion` sampai masuk rentang aman.
 
 4. RENDER AUTO-THUMBNAIL ROBOT ZR, QA STILL & VIDEO 9:16
    - Perbarui visual di `remotion-app/src/motion/` bila topik membutuhkan ilustrasi khusus, tetap mengikuti standar ZR Motion (palet Violet-Cyan-Amber+Grey `#060714`, 9:16 Safe-Zone, visual wajib per beat via `PhoneMockup`/`LaptopMockup`/diagram, `SceneCaptions` dark pill `#C084FC` sinkron `caption_lines`, `<RobotZRBuddy />`, dan `badge-zamallrock-glass.png`).
    - Pastikan `mkdir -p out/motion`, simpan props `{"episode": <isi motion_episode.json>}` ke `out/motion/remotion_props.json`, lalu jalankan dari folder `remotion-app/`:
      * `npx remotion still AutoThumbnail ../out/motion/thumbnail.jpg --image-format=jpeg --jpeg-quality=92 --props=../out/motion/remotion_props.json`
      * `npx remotion still AutoVideo ../out/motion/qa.png --frame=45 --props=../out/motion/remotion_props.json`
-     * Periksa `out/motion/thumbnail.jpg` dan `out/motion/qa.png` untuk memastikan tidak ada teks terpotong atau menumpuk.
+     * Periksa `out/motion/thumbnail.jpg` dan `out/motion/qa.png`. Jika ada teks terpotong, menumpuk, atau error render, perbaiki kode/datanya lalu render ulang sampai 100% rapi.
      * `npx remotion render AutoVideo ../out/motion/final.mp4 --image-format=png --crf=15 --x264-preset=medium --codec=h264 --audio-codec=aac --audio-bitrate=192k --pixel-format=yuv420p --color-space=bt709 --props=../out/motion/remotion_props.json`
 
-5. QUALITY GATE & PERBAIKAN OTOMATIS
+5. QUALITY GATE SAMPAI ZERO ERROR
    - Jalankan `python tools/quality_gate.py --mode motion`.
-   - Jika render atau QC gagal, perbaiki kodenya dan ulangi maksimal 2 kali. Jika tetap gagal, kirim detail error via `python tools/notify_telegram.py --message "..."` lalu berhenti.
+   - Jika ada 1 saja kegagalan QC (resolusi, fps, durasi, audio, atau black frame), perbaiki penyebabnya dan render ulang sampai `quality_gate.py` mengembalikan `"ok": true` dengan 0 error. Jangan mengirim notif error ke Telegram.
 
-6. PUBLISH 4 PLATFORM, RIWAYAT & LAPORAN TELEGRAM
-   - Jalankan `python tools/publish_all.py --mode motion` (menghormati `DRY_RUN`, memperbarui `content/motion/history.json` saat `DRY_RUN=false`, dan mengirim laporan + foto thumbnail ke Telegram).
+6. PUBLISH 4 PLATFORM, RIWAYAT & LAPORAN SUKSES TELEGRAM
+   - Jalankan `python tools/publish_all.py --mode motion`. Jika ada kegagalan sementara pada API/upload, perbaiki penyebabnya dan ulangi sampai semua platform aktif berhasil (`ok: true`) dan laporan sukses beserta foto thumbnail terkirim ke Telegram.
    - Jika `DRY_RUN=false`, jalankan `git add content/motion/history.json && git commit -m "chore(motion): update riwayat video harian" && git push origin main`.
 ```

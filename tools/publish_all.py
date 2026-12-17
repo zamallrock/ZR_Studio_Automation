@@ -545,20 +545,21 @@ def main():
     publish_report_path.write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
     print(json.dumps(report, indent=2, ensure_ascii=False))
 
-    if not args.no_notify:
-        msg = format_report(report)
-        if has_thumb and thumb_path:
-            send_telegram_photo(thumb_path, msg)
-        else:
-            send_telegram(msg)
-
     if not dry_run:
         attempted = [v for v in results.values() if not v.get("skipped")]
         if not attempted:
             print("ERROR: DRY_RUN=false tetapi tidak ada satupun credential platform yang terisi.", file=sys.stderr)
             sys.exit(1)
         if any(not v.get("ok") for v in attempted):
+            print("ERROR: Sebagian platform gagal publish; notifikasi Telegram ditahan agar agen memperbaiki dulu sampai zero error.", file=sys.stderr)
             sys.exit(1)
+
+    if not args.no_notify:
+        msg = format_report(report)
+        if has_thumb and thumb_path:
+            send_telegram_photo(thumb_path, msg)
+        else:
+            send_telegram(msg)
 
 
 if __name__ == "__main__":

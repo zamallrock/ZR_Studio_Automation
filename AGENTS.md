@@ -18,13 +18,16 @@ Aturan pemisahan:
 
 ## Aturan Produksi Bersama
 
-1. **Voiceover ketat (Gemini TTS Charon, tanpa ElevenLabs dan tanpa `edge-tts`):**
+1. **Zero-error self-healing dan Telegram khusus laporan sukses:**
+   - Jangan pernah mengirim notifikasi error ke Telegram. Jika terjadi error di tahap mana pun (dependensi, skrip, voiceover, audit, render, thumbnail, QC, atau publish), cari akar masalahnya, perbaiki langsung, dan ulangi sampai benar-benar zero error.
+   - `tools/publish_all.py` hanya mengirim notifikasi Telegram ketika seluruh tahap dan platform aktif lulus tanpa error.
+2. **Voiceover ketat (Gemini TTS Charon, tanpa ElevenLabs dan tanpa `edge-tts`):**
    - Jalankan `python tools/build_voiceover.py --mode <motion|animation>`.
-   - Jangan pernah fallback ke `edge-tts`. Jika semua Gemini API key terkena limit, skrip keluar dengan exit code `42` dan mengirim notifikasi Telegram; hentikan tugas segera.
-2. **Quality gate wajib (termasuk 0 black frames):**
+   - Jangan pernah fallback ke `edge-tts`. Jika terkena rate limit sementara (exit code `42`), tunggu sejenak lalu ulangi dengan Gemini TTS `Charon` tanpa mengirim notif error ke Telegram.
+3. **Quality gate wajib (termasuk 0 black frames):**
    - Jalankan `python tools/quality_gate.py --mode <motion|animation>` sebelum publikasi.
    - Cek resolusi `1080x1920`, `24-60 fps`, durasi `15-59.5` detik, ukuran `<= 150 MB`, volume audio `>= -42 dB`, dan `0` black frame via FFmpeg `blackdetect`.
-3. **Publikasi dan riwayat terpisah:**
+4. **Publikasi dan riwayat terpisah:**
    - Jalankan `python tools/publish_all.py --mode <motion|animation>`.
-   - Saat `DRY_RUN=false`, skrip mencatat episode ke `content/<mode>/history.json` dan mengirim laporan beserta foto thumbnail ke Telegram.
+   - Saat `DRY_RUN=false`, skrip mencatat episode ke `content/<mode>/history.json` dan mengirim laporan sukses beserta foto thumbnail ke Telegram.
    - Commit hanya `content/<mode>/history.json`. Jangan pernah commit `.env`, kunci API, token OAuth, `out/`, `remotion-app/node_modules/`, `vo_*.mp3`, atau `*_episode.json`.
