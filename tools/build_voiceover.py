@@ -21,13 +21,13 @@ VO_SCRIPT = ROOT / ".agents" / "skills" / "zr-motion" / "scripts" / "make_voiceo
 
 MODE_DEFAULTS = {
     "motion": {
-        "episode": ROOT / "remotion-app" / "public" / "data" / "motion_episode.json",
-        "output": ROOT / "remotion-app" / "public" / "audio" / "vo_motion.mp3",
+        "episode": ROOT / "zr_engine" / "public" / "data" / "motion_episode.json",
+        "output": ROOT / "zr_engine" / "public" / "audio" / "vo_motion.mp3",
         "vo_rel": "audio/vo_motion.mp3",
         "label": "ZR Motion",
     },
     "animation": {
-        "episode": ROOT / "remotion-app" / "public" / "data" / "animation_episode.json",
+        "episode": ROOT / "zr_engine" / "public" / "data" / "animation_episode.json",
         "project_dir": ROOT / "out" / "animation" / "project",
         "output": ROOT / "out" / "animation" / "project" / "vo_animation.mp3",
         "label": "ZR Animation",

@@ -20,7 +20,7 @@ from tools.notify_telegram import format_report, send_telegram, send_telegram_ph
 
 MODE_DEFAULTS = {
     "motion": {
-        "episode": ROOT / "remotion-app" / "public" / "data" / "motion_episode.json",
+        "episode": ROOT / "zr_engine" / "public" / "data" / "motion_episode.json",
         "history": ROOT / "content" / "motion" / "history.json",
         "video": ROOT / "out" / "motion" / "final.mp4",
         "thumbnail": ROOT / "out" / "motion" / "thumbnail.jpg",
@@ -29,7 +29,7 @@ MODE_DEFAULTS = {
         "yt_category_id": "28",
     },
     "animation": {
-        "episode": ROOT / "remotion-app" / "public" / "data" / "animation_episode.json",
+        "episode": ROOT / "zr_engine" / "public" / "data" / "animation_episode.json",
         "history": ROOT / "content" / "animation" / "history.json",
         "video": ROOT / "out" / "animation" / "final.mp4",
         "thumbnail": ROOT / "out" / "animation" / "thumbnail.jpg",

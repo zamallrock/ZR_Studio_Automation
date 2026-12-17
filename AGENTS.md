@@ -2,13 +2,13 @@
 
 Satu repositori untuk Google Antigravity Remote dan Antigravity Automations yang memproduksi video pendek vertikal 9:16 (`1080x1920`, `30 fps`) untuk 4 akun `@zamallrock` (YouTube Shorts, TikTok, Instagram Reels, Facebook Reels).
 
-Semua jalur konten berbagi 1 set environment, 1 set kredensial `.env`, 1 instalasi Remotion (`remotion-app/`), dan 1 set skrip pipeline (`tools/`), namun dipisah per jalur di bawah `content/` agar gaya visual, skill, data, dan riwayat topik tidak pernah tercampur.
+Semua jalur konten berbagi 1 set environment, 1 set kredensial `.env`, 1 instalasi engine render (`zr_engine/`), dan 1 set skrip pipeline (`tools/`), namun dipisah per jalur di bawah `content/` agar gaya visual, skill, data, dan riwayat topik tidak pernah tercampur.
 
 ## Peta Jalur Konten (Wajib Patuhi Batas Jalur)
 
 | Jalur | Folder Konten | Engine & Skill Wajib | Thumbnail | Output Sementara |
 |---|---|---|---|---|
-| `motion` (Tech / AI) | `content/motion/` | Remotion (`remotion-app/src/motion/`) + `zr-motion` | `AutoThumbnail` (Robot ZR) | `out/motion/` |
+| `motion` (Tech / AI) | `content/motion/` | Remotion (`zr_engine/src/motion/`) + `zr-motion` | `AutoThumbnail` (Robot ZR) | `out/motion/` |
 | `animation` (Multi-Style 2D) | `content/animation/` | Canvas2D (`kinetic-story-director`, `character-acting-2d`, `multi-style-motion-gfx`, `visual-motion-critic`) | `AutoAnimationThumbnail` | `out/animation/` |
 
 Aturan pemisahan:
@@ -30,4 +30,4 @@ Aturan pemisahan:
 4. **Publikasi dan riwayat terpisah:**
    - Jalankan `python tools/publish_all.py --mode <motion|animation>`.
    - Saat `DRY_RUN=false`, skrip mencatat episode ke `content/<mode>/history.json` dan mengirim laporan sukses beserta foto thumbnail ke Telegram.
-   - Commit hanya `content/<mode>/history.json`. Jangan pernah commit `.env`, kunci API, token OAuth, `out/`, `remotion-app/node_modules/`, `vo_*.mp3`, atau `*_episode.json`.
+   - Commit hanya `content/<mode>/history.json`. Jangan pernah commit `.env`, kunci API, token OAuth, `out/`, `zr_engine/node_modules/`, `vo_*.mp3`, atau `*_episode.json`.

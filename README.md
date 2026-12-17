@@ -7,7 +7,7 @@ Satu repositori ini menampung 2 jalur konten terpisah di bawah folder `content/`
 ## Dua Jalur Konten
 
 1. **Motion Tech & AI (`content/motion/`)**
-   - Engine: Remotion 4.0 (`remotion-app/src/motion/`), palet Violet-Cyan-Amber + Grey (`#060714`), `PhoneMockup`, `LaptopMockup`, diagram animasi, dan maskot Robot ZR.
+   - Engine: Remotion 4.0 (`zr_engine/src/motion/`), palet Violet-Cyan-Amber + Grey (`#060714`), `PhoneMockup`, `LaptopMockup`, diagram animasi, dan maskot Robot ZR.
    - Komposisi Remotion: `AutoVideo` dan `AutoThumbnail` (Robot ZR).
    - Prompt jadwal: `content/motion/AUTOMATION_PROMPT.md` (disarankan pagi, 08:30 WIB).
 
@@ -41,7 +41,7 @@ ZR_Studio_Automation/
 │   └── animation/
 │       ├── AUTOMATION_PROMPT.md     # Prompt Antigravity Automations (jalur animation)
 │       └── history.json             # Riwayat topik animasi anti-duplikat
-├── remotion-app/
+├── zr_engine/
 │   ├── public/                      # bgm.mp3, sfx/, credit/, fonts/
 │   └── src/
 │       ├── Root.tsx                 # AutoVideo, AutoThumbnail, AutoAnimationThumbnail

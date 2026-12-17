@@ -19,15 +19,15 @@ Self-contained motion-graphics production skill for Remotion (Antigravity Remote
 3. **Every Beat Must Be Visual:**
    - **HP / Smartphone topics:** Use animated `PhoneMockup.tsx` (`tapCues`, mobile UI).
    - **Laptop / PC / Web / Terminal topics:** Use animated `LaptopMockup.tsx` (`"laptop"` or `"desktop"`, `cursorCues`).
-   - **Other topics:** Use animated diagrams, node graphs, meters, or SVG path illustrations — never plain static text cards.
+   - **Other topics:** Use animated diagrams, node graphs, meters, or SVG path illustrations instead of plain static text cards.
 4. **Cinematic Motion:** Wrap every scene in `CameraRig` (with explicit `sceneDurationFrames`), use `AtmosphereLayer`, `FluidCard`, `KineticText`, `MotionFX`, `Bricolage Grotesque` + `Plus Jakarta Sans` + `IBM Plex Mono`, plus `whoosh.mp3`, `focus.mp3`, and ducked `bgm.mp3`.
 5. **Watermark (`@zamallrock`), Caption Pill & Maskot Robot ZR:**
    - Watermark: `badge-zamallrock-glass.png` (or `dark`/`light` variants) at **`width: 180px`**, `bottom: 24px`, opacity `0.85–0.92` on `2:3` (`bottom: 330px` on `9:16` Safe-Zone; `width: 190px`, `bottom: 24px, right: 44px` on `16:9`).
    - Caption Pill (`<SceneCaptions />`): Dark glass pill (`rgba(10, 6, 22, 0.88)`) with `#C084FC` active-word highlight & `#070510` bold text at `bottom: 106px` on `2:3` (`bottom: 396px` on `9:16` Safe-Zone).
    - Maskot Robot ZR (`<RobotZRBuddy cues={[...]} />`): Always accompanies watermark (`size: 112–118px`), follows every explanation cue with squash-and-stretch hops, eye look tracking (`lookX`/`lookY`), and half-head peeks (`size: 136–148px`).
 6. **Indonesian Voiceover (`Charon`, NO `edge-tts` Fallback):**
-   - Generate via `python3 .agents/skills/zr-motion/scripts/make_voiceover.py "<script>" "<output.mp3>"` (or `python tools/build_voiceover.py` inside `auto-post-video`).
-   - Uses Gemini 2.5 Flash Preview TTS with automatic multi-key rotation from environment variables or `.env` files.
+   - Generate via `python3 .agents/skills/zr-motion/scripts/make_voiceover.py "<script>" "<output.mp3>"` (or `python tools/build_voiceover.py --mode motion` inside `ZR_Studio_Automation`).
+   - Uses Gemini 3.8 Flash TTS (`gemini-3.8-flash-tts`) with automatic multi-key rotation from environment variables or `.env` files.
    - **STRICT:** Never fall back to `edge-tts`. If `make_voiceover.py` exits with code `42` (`ALL_GEMINI_KEYS_LIMITED`), **STOP immediately and notify the user**.
 
 For full art-direction specs, `9:16` safe-zone numbers, and script tone rules, read [art-direction.md](./references/art-direction.md).
@@ -35,7 +35,7 @@ For exact TypeScript props and exports of all 11 primitives, read [motion-primit
 
 ## Workflow: Start a New Video Project
 
-*(Inside `auto-post-video`, use `remotion-app/` directly instead of scaffolding a new folder.)*
+*(Inside `ZR_Studio_Automation`, use `zr_engine/` directly instead of scaffolding a new folder.)*
 
 1. **Scaffold from template (for new standalone projects):** Copy `./resources/template-remotion-2x3/` to `<project-dir>/` (already includes `package.json`, `tsconfig.json`, `remotion.config.ts`, `src/motion/`, and `public/` with fonts, credit badges, `bgm.mp3`, `focus.mp3`, `whoosh.mp3`).
    ```bash

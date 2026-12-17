@@ -454,7 +454,7 @@ def main() -> None:
     # Default to offline DSP on cloud automation to avoid YouTube datacenter blocks
     use_yt = bool(args.use_yt) and (not args.no_yt) and (_ytdlp_cmd_base() is not None)
     if not args.bgm_file:
-        repo_bgm = Path(__file__).resolve().parents[4] / "remotion-app" / "public" / "audio" / "bgm.mp3"
+        repo_bgm = Path(__file__).resolve().parents[4] / "zr_engine" / "public" / "audio" / "bgm.mp3"
         if repo_bgm.is_file():
             args.bgm_file = str(repo_bgm)
 

@@ -16,7 +16,7 @@ ATURAN WAJIB ZERO-ERROR & TELEGRAM:
 1. PERSIAPAN & ATURAN
    - Jalankan `git pull origin main`.
    - Baca `AGENTS.md`, `.agents/skills/kinetic-story-director/SKILL.md`, `.agents/skills/character-acting-2d/SKILL.md`, `.agents/skills/multi-style-motion-gfx/SKILL.md`, `.agents/skills/visual-motion-critic/SKILL.md`, dan `content/animation/history.json`.
-   - Pastikan `ffmpeg`, dependensi Python (`pip install -r requirements.txt` + `python -m playwright install chromium`), dan Remotion (`cd remotion-app && npm install && npx remotion browser ensure`) tersedia. Jika ada yang kurang, install dan verifikasi sampai siap tanpa error.
+   - Pastikan `ffmpeg`, dependensi Python (`pip install -r requirements.txt` + `python -m playwright install chromium`), dan engine render (`cd zr_engine && npm install && npx remotion browser ensure`) tersedia. Jika ada yang kurang, install dan verifikasi sampai siap tanpa error.
    - Patuhi batas jalur: gunakan hanya folder `content/animation/`, workspace `out/animation/project`, dan `--mode animation` pada seluruh skrip di `tools/`.
 
 2. PILIH TOPIK & SCAFFOLD PROJECT (ANTI-DUPLIKAT)
@@ -24,7 +24,7 @@ ATURAN WAJIB ZERO-ERROR & TELEGRAM:
    - Bersihkan folder kerja lama lalu scaffold project baru 9:16:
      `rm -rf out/animation/project && python ".agents/skills/kinetic-story-director/scripts/init_project.py" "out/animation/project" --template auto --ratio 9:16`
    - Tulis `out/animation/project/beats.json` berbahasa Indonesia santai bergaya storyteller ("kamu", "coba lihat", "padahal", "biar nggak", "simpan dulu"), total 80-120 kata (target durasi ideal 28-42 detik, wajib 15-57.5 detik), dengan hook B1 <= 3.0 detik dan minimal 3 gaya berbeda (`character-acting`, `editorial-motion`, `sketch-notebook`, `collage-25d`, `spatial-3d`).
-   - Simpan metadata episode & caption 4 platform ke `remotion-app/public/data/animation_episode.json` (`date`, `pillar`, `topic`, `hook_badge`, `thumbnail` berisi `kicker`, `headline` 3-5 kata, `highlight_words`, `variant: "character"`, `mood` pilih dari `"surprised"` | `"point"` | `"think"` | `"eureka"`, serta `captions` untuk `youtube_title` maks 98 karakter, `youtube_description`, `youtube_tags`, `tiktok`, `instagram`, `facebook`).
+   - Simpan metadata episode & caption 4 platform ke `zr_engine/public/data/animation_episode.json` (`date`, `pillar`, `topic`, `hook_badge`, `thumbnail` berisi `kicker`, `headline` 3-5 kata, `highlight_words`, `variant: "character"`, `mood` pilih dari `"surprised"` | `"point"` | `"think"` | `"eureka"`, serta `captions` untuk `youtube_title` maks 98 karakter, `youtube_description`, `youtube_tags`, `tiktok`, `instagram`, `facebook`).
 
 3. VOICEOVER GEMINI TTS CHARON & AUDIT TIMELINE (TANPA ELEVENLABS / TANPA EDGE-TTS)
    - Jalankan `python tools/build_voiceover.py --mode animation --project-dir out/animation/project`.
@@ -46,7 +46,7 @@ ATURAN WAJIB ZERO-ERROR & TELEGRAM:
    - Render video final:
      `python ".agents/skills/kinetic-story-director/scripts/render_video.py" "out/animation/project" --mode render --output-name final`
    - Salin `out/animation/project/out/final.mp4` ke `out/animation/final.mp4`.
-   - Simpan props `{"episode": <isi animation_episode.json>}` ke `out/animation/remotion_props.json`, lalu dari `remotion-app/` render thumbnail (`variant: "character"`, karakter 2D ber-hoodie ZR):
+   - Simpan props `{"episode": <isi animation_episode.json>}` ke `out/animation/remotion_props.json`, lalu dari `zr_engine/` render thumbnail (`variant: "character"`, karakter 2D ber-hoodie ZR):
      `npx remotion still AutoAnimationThumbnail ../out/animation/thumbnail.jpg --image-format=jpeg --jpeg-quality=92 --props=../out/animation/remotion_props.json`
 
 6. QUALITY GATE SAMPAI ZERO ERROR & PUBLISH 4 PLATFORM
