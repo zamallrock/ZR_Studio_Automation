@@ -7,6 +7,8 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+from tools.notify_telegram import send_telegram  # noqa: E402
 
 FPS = 30
 VO_SCRIPT = ROOT / ".agents" / "skills" / "zr-motion" / "scripts" / "make_voiceover.py"
@@ -275,12 +277,12 @@ def synthesize_gemini_vo(script_text: str, out_mp3: Path, mode_label: str) -> No
     if proc.stderr:
         print(proc.stderr, file=sys.stderr)
 
-    # Exit code 42 means all Gemini keys hit quota: never fall back to edge-tts, never spam Telegram error alerts.
+    # Exit code 42 means all Gemini keys hit quota: notify Telegram and stop (never fall back to edge-tts).
     if proc.returncode == 42:
-        print(
-            f"ERROR (EXIT 42 · {mode_label}): Semua Gemini API key terkena limit saat membuat VO Charon. "
-            "Fallback edge-tts dinonaktifkan.",
-            file=sys.stderr,
+        send_telegram(
+            f"<b>[LIMIT API · EXIT 42] ZR Studio Automation ({mode_label})</b>\n"
+            "Semua Gemini API key terkena limit saat membuat VO Charon.\n"
+            "Proses dihentikan (tanpa fallback edge-tts). Silakan perbarui atau tambah API key."
         )
         sys.exit(42)
 

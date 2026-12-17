@@ -8,9 +8,10 @@ Salin seluruh blok di bawah ini ke kolom instruksi **Antigravity Automations**:
 Jalankan produksi dan publikasi 1 video animasi multi-style vertikal 9:16 harian (jalur `animation`) untuk @zamallrock secara mandiri sampai 100% ZERO ERROR:
 
 ATURAN WAJIB ZERO-ERROR & TELEGRAM:
-- JANGAN PERNAH mengirim notifikasi error ke Telegram (jangan pernah memanggil `notify_telegram.py` untuk laporan error).
-- Jika terjadi error di tahap mana pun (dependensi, audit timeline, voiceover, `scenes.js`, audio mix, render, thumbnail, quality gate, atau publish), analisis akar masalahnya, perbaiki langsung di sumbernya, lalu jalankan ulang sampai benar-benar ZERO ERROR dan seluruh pemeriksaan LULUS.
-- Telegram hanya menerima 1 laporan akhir dari `publish_all.py` setelah seluruh tahap selesai dengan sukses (0 error).
+- JANGAN PERNAH mengirim notifikasi error teknis (dependensi, audit timeline, `scenes.js`, audio mix, render, thumbnail, QC, atau publish) ke Telegram.
+- Jika terjadi error teknis di tahap mana pun, analisis akar masalahnya, perbaiki langsung di sumbernya, lalu jalankan ulang sampai benar-benar ZERO ERROR dan seluruh pemeriksaan LULUS.
+- Satu-satunya pengecualian notifikasi berhenti adalah **limit semua Gemini API key (`exit code 42`)**: `build_voiceover.py` otomatis mengirim notif limit API ke Telegram, lalu segera hentikan tugas (jangan pernah fallback ke `edge-tts`).
+- Selain limit API tersebut, Telegram hanya menerima 1 laporan akhir dari `publish_all.py` setelah seluruh tahap selesai dengan sukses (0 error).
 
 1. PERSIAPAN & ATURAN
    - Jalankan `git pull origin main`.
@@ -27,7 +28,7 @@ ATURAN WAJIB ZERO-ERROR & TELEGRAM:
 
 3. VOICEOVER GEMINI TTS CHARON & AUDIT TIMELINE (TANPA ELEVENLABS / TANPA EDGE-TTS)
    - Jalankan `python tools/build_voiceover.py --mode animation --project-dir out/animation/project`.
-   - ATURAN KETAT: Jangan pernah fallback ke `edge-tts`. Jika terkena rate limit sementara (exit code 42), tunggu 60 detik lalu coba ulangi `python tools/build_voiceover.py --mode animation --project-dir out/animation/project` sampai berhasil dengan Gemini TTS `Charon` (tanpa mengirim notif error ke Telegram).
+   - ATURAN KETAT: Jangan pernah fallback ke `edge-tts`. Jika keluar exit code `42` (semua Gemini API key habis/limit), `build_voiceover.py` sudah mengirim notifikasi limit API ke Telegram; segera hentikan tugas.
    - Jalankan audit timeline & anti-robotic gate:
      `python ".agents/skills/kinetic-story-director/scripts/plan_and_audit.py" "out/animation/project" --auto-replan`
    - Jika audit belum lulus (misalnya B1 > 3.5 detik atau gaya kurang bervariasi), perbaiki `beats.json`, selaraskan ulang, dan jalankan lagi sampai `plan_and_audit.py` PASSED 100%.

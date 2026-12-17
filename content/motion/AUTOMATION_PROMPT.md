@@ -8,9 +8,10 @@ Salin seluruh blok di bawah ini ke kolom instruksi **Antigravity Automations**:
 Jalankan produksi dan publikasi 1 video motion graphic vertikal 9:16 harian (jalur `motion`) untuk @zamallrock secara mandiri sampai 100% ZERO ERROR:
 
 ATURAN WAJIB ZERO-ERROR & TELEGRAM:
-- JANGAN PERNAH mengirim notifikasi error ke Telegram (jangan pernah memanggil `notify_telegram.py` untuk laporan error).
-- Jika terjadi error di tahap mana pun (dependensi, skrip, voiceover, layout, render, thumbnail, quality gate, atau publish), analisis akar masalahnya, perbaiki langsung di sumbernya, lalu jalankan ulang sampai benar-benar ZERO ERROR dan seluruh pemeriksaan LULUS.
-- Telegram hanya menerima 1 laporan akhir dari `publish_all.py` setelah seluruh tahap selesai dengan sukses (0 error).
+- JANGAN PERNAH mengirim notifikasi error teknis (dependensi, skrip, layout, render, thumbnail, QC, atau publish) ke Telegram.
+- Jika terjadi error teknis di tahap mana pun, analisis akar masalahnya, perbaiki langsung di sumbernya, lalu jalankan ulang sampai benar-benar ZERO ERROR dan seluruh pemeriksaan LULUS.
+- Satu-satunya pengecualian notifikasi berhenti adalah **limit semua Gemini API key (`exit code 42`)**: `build_voiceover.py` otomatis mengirim notif limit API ke Telegram, lalu segera hentikan tugas (jangan pernah fallback ke `edge-tts`).
+- Selain limit API tersebut, Telegram hanya menerima 1 laporan akhir dari `publish_all.py` setelah seluruh tahap selesai dengan sukses (0 error).
 
 1. PERSIAPAN & ATURAN
    - Jalankan `git pull origin main`.
@@ -25,7 +26,7 @@ ATURAN WAJIB ZERO-ERROR & TELEGRAM:
 
 3. VOICEOVER GEMINI TTS CHARON (TANPA EDGE-TTS)
    - Jalankan `python tools/build_voiceover.py --mode motion`.
-   - ATURAN KETAT: Jangan pernah fallback ke `edge-tts`. Jika terkena rate limit sementara (exit code 42), tunggu 60 detik lalu coba ulangi `python tools/build_voiceover.py --mode motion` sampai berhasil dengan Gemini TTS `Charon` (tanpa mengirim notif error ke Telegram).
+   - ATURAN KETAT: Jangan pernah fallback ke `edge-tts`. Jika keluar exit code `42` (semua Gemini API key habis/limit), `build_voiceover.py` sudah mengirim notifikasi limit API ke Telegram; segera hentikan tugas.
    - Jika durasi audio di bawah 15 detik atau di atas 57.5 detik, sesuaikan panjang naskah lalu jalankan ulang `python tools/build_voiceover.py --mode motion` sampai masuk rentang aman.
 
 4. RENDER AUTO-THUMBNAIL ROBOT ZR, QA STILL & VIDEO 9:16
