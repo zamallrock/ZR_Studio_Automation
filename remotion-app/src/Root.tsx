@@ -3,12 +3,11 @@ import { Composition, Still } from "remotion";
 import { AutoThumbnail } from "./motion/AutoThumbnail";
 import { AutoVideo } from "./motion/AutoVideo";
 import type { AutoVideoProps, EpisodeData } from "./motion/types";
-import { AutoCartoon } from "./cartoon/AutoCartoon";
-import { AutoCartoonThumbnail } from "./cartoon/AutoCartoonThumbnail";
-import type { AutoCartoonProps, CartoonEpisodeData } from "./cartoon/types";
+import { AutoAnimationThumbnail } from "./animation/AutoAnimationThumbnail";
+import type { AnimationEpisodeData, AutoAnimationThumbnailProps } from "./animation/types";
 
 const DEFAULT_MOTION_EPISODE: EpisodeData = {
-  date: "2026-12-16",
+  date: "2026-12-17",
   topic: "AI Agent Sekarang Bisa Jalankan Skill Otomatis",
   hook_badge: "AI AGENT UPDATE",
   voiceover_script:
@@ -75,92 +74,28 @@ const DEFAULT_MOTION_EPISODE: EpisodeData = {
   },
 };
 
-const DEFAULT_CARTOON_EPISODE: CartoonEpisodeData = {
-  date: "2026-12-16",
-  pillar: "psikologi-uang",
-  topic: "Kenapa Gaji 4 Juta Bisa Lebih Sisa dari 8 Juta?",
-  hook_badge: "ILUSI UANG",
-  voiceover_script:
-    "Pernah bingung nggak? Kok orang bergaji kecil kadang tabungannya malah lebih tebal dari yang gajinya gede? Coba lihat Dino dan Zaki. Gaji Dino delapan juta di kota, tapi habis buat kos, makan, dan nongkrong. Zaki cuma empat juta di kampung, tapi masih sisa sejuta setengah tiap bulan! Di ekonomi, ini disebut Ilusi Uang. Otak kita sering terkecoh angka besar di depan, padahal yang penting itu sisanya. Jadi jangan cuma lihat nominalnya. Simpan dulu biar makin bijak atur uang!",
-  beat1_intro: {
-    narration:
-      "Pernah bingung nggak? Kok orang bergaji kecil kadang tabungannya malah lebih tebal dari yang gajinya gede?",
-    board_title: "CERITA HARI INI",
-    board_line1: "GAJI KECIL",
-    board_line2: "TABUNGAN TEBAL?!",
-    zr_bubble: ['"Kok gaji kecil bisa', 'lebih banyak sisanya?"'],
-    zr_expression: "thinking",
-    zr_pose: "holdMic",
-  },
-  beat2_comparison: {
-    narration:
-      "Coba lihat Dino dan Zaki. Gaji Dino delapan juta di kota, tapi habis buat kos, makan, dan nongkrong. Zaki cuma empat juta di kampung, tapi masih sisa sejuta setengah tiap bulan!",
-    left_header: "DINO · Rp8.000.000",
-    right_header: "ZAKI · Rp4.000.000",
-    rows: [
-      { left_label: "Kos & Listrik", left_value: "-2.500.000", right_label: "Rumah Ortu", right_value: "Rp0" },
-      { left_label: "Makan di Kota", left_value: "-3.000.000", right_label: "Makan & Kasih Ibu", right_value: "-1.800.000" },
-      { left_label: "Nongkrong & Kopi", left_value: "-2.500.000", right_label: "Bensin & Kuota", right_value: "-700.000" },
-    ],
-    left_summary_label: "SISA AKHIR BULAN",
-    left_summary_value: "Rp0",
-    right_summary_label: "SISA TIAP BULAN:",
-    right_summary_value: "Rp1.500.000",
-    right_badge: "SETAHUN = Rp18 JUTA!",
-    cast: [
-      { id: "dino", expression: "sweat" },
-      { id: "zaki", expression: "smug", pose: "pointUp" },
-      { id: "rama", expression: "shocked" },
-    ],
-  },
-  beat3_fact: {
-    narration:
-      "Di ekonomi, ini disebut Ilusi Uang. Otak kita sering terkecoh angka besar di depan, padahal yang penting itu sisanya.",
-    card1_header: "FAKTA EKONOMI",
-    card1_title: "Gaji Dino = 2× Gaji Zaki",
-    card1_subtitle: "Tapi otak kita gampang tertipu angka!",
-    card2_header: "EKONOM IRVING FISHER · 1928",
-    card2_icon: "coin",
-    card2_title: "ILUSI UANG",
-    card2_subtitle: "(Money Illusion)",
-    card2_line1: "Menilai uang dari NOMINALNYA,",
-    card2_line2: "bukan dari DAYA BELI & SISANYA!",
-    card2_source: "Sumber: The Money Illusion (Irving Fisher, 1928)",
-    split_left_title: "Rp8 JUTA",
-    split_left_sub: "di Kota Besar (Sisa Rp0)",
-    split_right_title: "Rp4 JUTA",
-    split_right_sub: "di Kampung (Sisa 1,5jt)",
-    split_operator: "≠",
-  },
-  beat4_finale: {
-    narration: "Jadi jangan cuma lihat nominalnya. Simpan dulu biar makin bijak atur uang!",
-    board_title: "PESAN ZR",
-    board_line1: "CEK SISANYA",
-    board_line2: "BUKAN ANGKANYA!",
-    zr_bubble: ['"Simpan dulu biar makin', 'bijak atur uang!"'],
-    zr_expression: "laugh",
-    side_cast: ["dino", "zaki"],
-  },
+const DEFAULT_ANIMATION_EPISODE: AnimationEpisodeData = {
+  date: "2026-12-17",
+  pillar: "psikologi-otak",
+  topic: "Kenapa 5 Menit Scroll Jadi 2 Jam?",
+  hook_badge: "JEBAKAN FOKUS",
   thumbnail: {
     platform: "universal",
-    kicker: "ILUSI UANG",
-    headline: "Gaji 4 Juta Kalahkan 8 Juta?!",
-    highlight_words: ["4", "Juta"],
-    zr_mood: "shocked",
-    zr_pose: "handsUp",
+    variant: "character",
+    kicker: "JEBAKAN FOKUS",
+    headline: "Kenapa 5 Menit Jadi 2 Jam?",
+    highlight_words: ["5", "Menit", "2", "Jam?"],
+    icon: "brain",
+    mood: "think",
   },
   captions: {
-    youtube_title: "Kenapa Gaji 4 Juta Lebih Sisa dari 8 Juta? #Shorts #Keuangan #Edukasi",
-    youtube_description:
-      "Kenapa gaji kecil kadang tabungannya lebih tebal dari gaji besar? ZR bareng Dino, Zaki, dan Rama bahas Ilusi Uang (Irving Fisher, 1928). #Shorts #IlusiUang #Keuangan #zamallrock",
-    youtube_tags: ["ilusi uang", "keuangan", "edukasi", "kartun edukasi", "zamallrock"],
-    tiktok: "Gaji 8 juta sisa Rp0 vs 4 juta sisa 18 juta/tahun?! Simpan dulu biar makin bijak atur uang! #ilusiung #keuangan #edukasi #zamallrock",
-    instagram: "Pernah bingung kok gaji kecil tabungannya bisa lebih tebal? Itu namanya Ilusi Uang! Simpan dulu biar nggak ketipu nominal #keuangan #edukasi #zamallrock",
-    facebook: "Gaji gede belum tentu sisanya gede! Yuk lihat hitungan Dino vs Zaki bareng ZR di sini #ilusiung #keuangan #edukasi",
+    youtube_title: "Kenapa 5 Menit Scroll Sosmed Tiba-Tiba Jadi 2 Jam? #Shorts #Psikologi #Edukasi",
+    youtube_description: "Penjelasan singkat cara kerja jebakan perhatian di otak saat scrolling. #Shorts #Psikologi #zamallrock",
+    youtube_tags: ["psikologi", "fokus", "edukasi", "animasi", "zamallrock"],
+    tiktok: "Niatnya cuma 5 menit, tau-tau udah 2 jam! Ini alasannya di otak kita #psikologi #fokus #edukasi #zamallrock",
+    instagram: "Kenapa susah banget berhenti scroll padahal cuma niat 5 menit? Simpan biar makin sadar fokus #psikologi #edukasi #zamallrock",
+    facebook: "Niat 5 menit scroll malah lewat 2 jam! Ini penjelasan singkatnya #psikologi #fokus #edukasi",
   },
-  fps: 30,
-  total_frames: 780,
-  has_voiceover: false,
 };
 
 export const RemotionRoot: React.FC = () => {
@@ -188,26 +123,12 @@ export const RemotionRoot: React.FC = () => {
         height={1920}
         defaultProps={{ episode: DEFAULT_MOTION_EPISODE } as AutoVideoProps}
       />
-      <Composition
-        id="AutoCartoon"
-        component={AutoCartoon}
-        durationInFrames={780}
-        fps={30}
-        width={1080}
-        height={1920}
-        defaultProps={{ episode: DEFAULT_CARTOON_EPISODE } as AutoCartoonProps}
-        calculateMetadata={({ props }: { props: AutoCartoonProps }) => {
-          const ep = props.episode || DEFAULT_CARTOON_EPISODE;
-          const total = Math.max(456, ep.total_frames || 780);
-          return { durationInFrames: total, fps: ep.fps || 30, width: 1080, height: 1920 };
-        }}
-      />
       <Still
-        id="AutoCartoonThumbnail"
-        component={AutoCartoonThumbnail}
+        id="AutoAnimationThumbnail"
+        component={AutoAnimationThumbnail}
         width={1080}
         height={1920}
-        defaultProps={{ episode: DEFAULT_CARTOON_EPISODE } as AutoCartoonProps}
+        defaultProps={{ episode: DEFAULT_ANIMATION_EPISODE } as AutoAnimationThumbnailProps}
       />
     </>
   );

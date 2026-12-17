@@ -1,0 +1,161 @@
+#!/usr/bin/env node
+// Minimal Chrome DevTools Protocol bridge for environments without Playwright (e.g. Android ARM64).
+import { spawn } from "child_process";
+import fs from "fs";
+import path from "path";
+
+const args = process.argv.slice(2);
+const getArg = (flag, def = "") => {
+  const idx = args.indexOf(flag);
+  return idx >= 0 && idx + 1 < args.length ? args[idx + 1] : def;
+};
+
+const url = getArg("--url");
+const chromeBin = getArg("--chrome", "/data/user/0/com.agy/files/runtime/bin/chrome");
+const width = parseInt(getArg("--width", "1080"), 10);
+const height = parseInt(getArg("--height", "1920"), 10);
+const framesJson = getArg("--frames-json");
+const outDir = getArg("--out-dir");
+const pipeAll = parseInt(getArg("--pipe-frames", "0"), 10);
+const debugPort = parseInt(getArg("--debug-port", String(9300 + Math.floor(Math.random() * 500))), 10);
+
+if (!url) {
+  console.error("Missing --url");
+  process.exit(1);
+}
+
+const userDataDir = `/data/user/0/com.agy/files/usr/tmp/cdp-anim-${process.pid}`;
+fs.mkdirSync(userDataDir, { recursive: true });
+
+const chrome = spawn(
+  chromeBin,
+  [
+    "--headless=new",
+    "--no-sandbox",
+    "--disable-gpu",
+    "--disable-dev-shm-usage",
+    "--hide-scrollbars",
+    `--window-size=${width},${height}`,
+    `--remote-debugging-port=${debugPort}`,
+    `--user-data-dir=${userDataDir}`,
+    "about:blank",
+  ],
+  { stdio: ["ignore", "ignore", "pipe"] }
+);
+
+async function waitForWsUrl(port, timeoutMs = 20000) {
+  const start = Date.now();
+  while (Date.now() - start < timeoutMs) {
+    try {
+      const r = await fetch(`http://127.0.0.1:${port}/json/list`);
+      if (r.ok) {
+        const list = await r.json();
+        const page = list.find((t) => t.type === "page" && t.webSocketDebuggerUrl);
+        if (page) return page.webSocketDebuggerUrl;
+      }
+    } catch {}
+    await new Promise((r) => setTimeout(r, 150));
+  }
+  throw new Error(`Timed out waiting for Chrome DevTools on port ${port}`);
+}
+
+class CDP {
+  constructor(ws) {
+    this.ws = ws;
+    this.id = 0;
+    this.pending = new Map();
+    ws.addEventListener("message", (ev) => {
+      const msg = JSON.parse(String(ev.data));
+      if (msg.id && this.pending.has(msg.id)) {
+        const { resolve, reject } = this.pending.get(msg.id);
+        this.pending.delete(msg.id);
+        if (msg.error) reject(new Error(msg.error.message || JSON.stringify(msg.error)));
+        else resolve(msg.result);
+      }
+    });
+  }
+  send(method, params = {}) {
+    const id = ++this.id;
+    return new Promise((resolve, reject) => {
+      this.pending.set(id, { resolve, reject });
+      this.ws.send(JSON.stringify({ id, method, params }));
+    });
+  }
+}
+
+async function run() {
+  const wsUrl = await waitForWsUrl(debugPort);
+  const ws = new WebSocket(wsUrl);
+  await new Promise((resolve, reject) => {
+    ws.addEventListener("open", resolve, { once: true });
+    ws.addEventListener("error", reject, { once: true });
+  });
+
+  const cdp = new CDP(ws);
+  await cdp.send("Page.enable");
+  await cdp.send("Runtime.enable");
+  await cdp.send("Emulation.setDeviceMetricsOverride", {
+    width,
+    height,
+    deviceScaleFactor: 1,
+    mobile: false,
+  });
+  await cdp.send("Page.navigate", { url });
+
+  // Wait for window.__STUDIO_READY === true
+  const readyStart = Date.now();
+  while (Date.now() - readyStart < 25000) {
+    const res = await cdp.send("Runtime.evaluate", {
+      expression: "Boolean(window.__STUDIO_READY)",
+      returnByValue: true,
+    });
+    if (res?.result?.value === true) break;
+    await new Promise((r) => setTimeout(r, 150));
+  }
+
+  if (framesJson && outDir) {
+    fs.mkdirSync(outDir, { recursive: true });
+    const items = JSON.parse(fs.readFileSync(framesJson, "utf8"));
+    for (const item of items) {
+      const res = await cdp.send("Runtime.evaluate", {
+        expression: `window.__CAPTURE_FRAME(${item.frame})`,
+        returnByValue: true,
+      });
+      const dataUrl = res?.result?.value || "";
+      const b64 = dataUrl.split(",")[1] || "";
+      fs.writeFileSync(path.join(outDir, item.filename), Buffer.from(b64, "base64"));
+    }
+  } else if (pipeAll > 0) {
+    for (let f = 0; f < pipeAll; f++) {
+      const res = await cdp.send("Runtime.evaluate", {
+        expression: `window.__CAPTURE_FRAME(${f})`,
+        returnByValue: true,
+      });
+      const dataUrl = res?.result?.value || "";
+      const b64 = dataUrl.split(",")[1] || "";
+      const buf = Buffer.from(b64, "base64");
+      if (!process.stdout.write(buf)) {
+        await new Promise((r) => process.stdout.once("drain", r));
+      }
+      if (f % 60 === 0 || f === pipeAll - 1) {
+        process.stderr.write(`[cdp_bridge] Rendered frame ${f + 1}/${pipeAll}\n`);
+      }
+    }
+  }
+
+  ws.close();
+}
+
+run()
+  .catch((err) => {
+    console.error(err);
+    process.exitCode = 1;
+  })
+  .finally(() => {
+    try {
+      chrome.kill("SIGKILL");
+    } catch {}
+    try {
+      fs.rmSync(userDataDir, { recursive: true, force: true });
+    } catch {}
+  });

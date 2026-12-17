@@ -28,13 +28,13 @@ MODE_DEFAULTS = {
         "publish_report": ROOT / "out" / "motion" / "publish_report.json",
         "yt_category_id": "28",
     },
-    "cartoon": {
-        "episode": ROOT / "remotion-app" / "public" / "data" / "cartoon_episode.json",
-        "history": ROOT / "content" / "cartoon" / "history.json",
-        "video": ROOT / "out" / "cartoon" / "final.mp4",
-        "thumbnail": ROOT / "out" / "cartoon" / "thumbnail.jpg",
-        "qc_report": ROOT / "out" / "cartoon" / "qc_report.json",
-        "publish_report": ROOT / "out" / "cartoon" / "publish_report.json",
+    "animation": {
+        "episode": ROOT / "remotion-app" / "public" / "data" / "animation_episode.json",
+        "history": ROOT / "content" / "animation" / "history.json",
+        "video": ROOT / "out" / "animation" / "final.mp4",
+        "thumbnail": ROOT / "out" / "animation" / "thumbnail.jpg",
+        "qc_report": ROOT / "out" / "animation" / "qc_report.json",
+        "publish_report": ROOT / "out" / "animation" / "publish_report.json",
         "yt_category_id": "27",
     },
 }
@@ -432,7 +432,7 @@ def main():
     parser = argparse.ArgumentParser(
         description="Upload MP4 ke 4 akun @zamallrock + simpan riwayat per jalur konten + laporan Telegram."
     )
-    parser.add_argument("--mode", choices=["motion", "cartoon"], default="motion", help="Jalur konten: motion atau cartoon")
+    parser.add_argument("--mode", choices=["motion", "animation"], default="motion", help="Jalur konten: motion atau animation")
     parser.add_argument("--video", help="Path ke file MP4 (default out/<mode>/final.mp4)")
     parser.add_argument("--thumbnail", help="Path ke thumbnail JPEG (default out/<mode>/thumbnail.jpg)")
     parser.add_argument("--episode", help="Path ke JSON episode (default sesuai --mode)")

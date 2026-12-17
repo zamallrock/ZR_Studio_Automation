@@ -6,25 +6,25 @@ Semua jalur konten berbagi 1 set environment, 1 set kredensial `.env`, 1 instala
 
 ## Peta Jalur Konten (Wajib Patuhi Batas Jalur)
 
-| Jalur | Folder Konten | Skill Wajib | Komposisi Remotion | Data Episode | Output Sementara |
-|---|---|---|---|---|---|
-| `motion` (Tech / AI) | `content/motion/` | `.agents/skills/zr-motion/SKILL.md` | `AutoVideo` + `AutoThumbnail` (Robot ZR) | `remotion-app/public/data/motion_episode.json` | `out/motion/` |
-| `cartoon` (Kartun 2D) | `content/cartoon/` | `.agents/skills/zr-cartoon/SKILL.md` | `AutoCartoon` + `AutoCartoonThumbnail` (Host ZR + Zaki, Rama, Dino) | `remotion-app/public/data/cartoon_episode.json` | `out/cartoon/` |
+| Jalur | Folder Konten | Engine & Skill Wajib | Thumbnail | Output Sementara |
+|---|---|---|---|---|
+| `motion` (Tech / AI) | `content/motion/` | Remotion (`remotion-app/src/motion/`) + `zr-motion` | `AutoThumbnail` (Robot ZR) | `out/motion/` |
+| `animation` (Multi-Style 2D) | `content/animation/` | Canvas2D (`kinetic-story-director`, `character-acting-2d`, `multi-style-motion-gfx`, `visual-motion-critic`) | `AutoAnimationThumbnail` | `out/animation/` |
 
 Aturan pemisahan:
-1. Saat menjalankan tugas `motion`, baca `content/motion/history.json`, skill `zr-motion`, dan gunakan `--mode motion` pada seluruh skrip di `tools/`. Jangan mengimpor komponen dari `remotion-app/src/cartoon/`.
-2. Saat menjalankan tugas `cartoon`, baca `content/cartoon/history.json`, skill `zr-cartoon`, dan gunakan `--mode cartoon` pada seluruh skrip di `tools/`. Jangan menampilkan Robot ZR; Beat 1 wajib menampilkan Host `ZR` solo sebelum cast lain masuk.
-3. Kedua jalur memakai `.agents/rules/remotion.md`, skill `antislop*`, dan skill `remotion-*` yang sama.
+1. Saat menjalankan tugas `motion`, baca `content/motion/history.json`, skill `zr-motion`, dan gunakan `--mode motion` pada seluruh skrip di `tools/`.
+2. Saat menjalankan tugas `animation`, baca `content/animation/history.json`, ikuti `kinetic-story-director` + 3 skill pendampingnya, dan gunakan `--mode animation` pada seluruh skrip di `tools/`.
+3. Kedua jalur wajib menerapkan `antislop` (tanpa angka/klaim palsu, tanpa em dash, copy alami) dan `.agents/rules/remotion.md`.
 
 ## Aturan Produksi Bersama
 
-1. **Voiceover ketat (Gemini TTS Charon, tanpa fallback `edge-tts`):**
-   - Jalankan `python tools/build_voiceover.py --mode <motion|cartoon>`.
+1. **Voiceover ketat (Gemini TTS Charon, tanpa ElevenLabs dan tanpa `edge-tts`):**
+   - Jalankan `python tools/build_voiceover.py --mode <motion|animation>`.
    - Jangan pernah fallback ke `edge-tts`. Jika semua Gemini API key terkena limit, skrip keluar dengan exit code `42` dan mengirim notifikasi Telegram; hentikan tugas segera.
 2. **Quality gate wajib (termasuk 0 black frames):**
-   - Jalankan `python tools/quality_gate.py --mode <motion|cartoon>` sebelum publikasi.
+   - Jalankan `python tools/quality_gate.py --mode <motion|animation>` sebelum publikasi.
    - Cek resolusi `1080x1920`, `24-60 fps`, durasi `15-59.5` detik, ukuran `<= 150 MB`, volume audio `>= -42 dB`, dan `0` black frame via FFmpeg `blackdetect`.
 3. **Publikasi dan riwayat terpisah:**
-   - Jalankan `python tools/publish_all.py --mode <motion|cartoon>`.
-   - Saat `DRY_RUN=false`, skrip mencatat episode ke `content/<mode>/history.json` dan mengirim laporan beserta preview thumbnail ke Telegram.
-   - Commit hanya `content/<mode>/history.json`. Jangan pernah commit `.env`, kunci API, token OAuth, `out/`, `remotion-app/node_modules/`, `remotion-app/public/audio/vo_*.mp3`, atau `remotion-app/public/data/*_episode.json`.
+   - Jalankan `python tools/publish_all.py --mode <motion|animation>`.
+   - Saat `DRY_RUN=false`, skrip mencatat episode ke `content/<mode>/history.json` dan mengirim laporan beserta foto thumbnail ke Telegram.
+   - Commit hanya `content/<mode>/history.json`. Jangan pernah commit `.env`, kunci API, token OAuth, `out/`, `remotion-app/node_modules/`, `vo_*.mp3`, atau `*_episode.json`.

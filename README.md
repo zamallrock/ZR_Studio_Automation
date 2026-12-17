@@ -1,22 +1,21 @@
 # ZR Studio Automation (`ZR_Studio_Automation`)
 
-Repositori produksi video otomatis 9:16 untuk 4 akun `@zamallrock` (YouTube Shorts, TikTok, Instagram Reels, Facebook Reels) berbasis Google Antigravity Remote, Antigravity Automations, dan Remotion 4.0.
+Repositori produksi video otomatis 9:16 untuk 4 akun `@zamallrock` (YouTube Shorts, TikTok, Instagram Reels, Facebook Reels) berbasis Google Antigravity Remote dan Antigravity Automations.
 
-Satu repositori ini menampung 2 jalur konten terpisah di bawah folder `content/` dengan 1 set secrets, 1 instalasi Remotion, dan 1 pipeline publikasi bersama.
+Satu repositori ini menampung 2 jalur konten terpisah di bawah folder `content/` dengan 1 set secrets, 1 setup VM, dan 1 pipeline publikasi bersama.
 
 ## Dua Jalur Konten
 
 1. **Motion Tech & AI (`content/motion/`)**
-   - Gaya: Motion graphics dark studio Violet-Cyan-Amber + Grey (`#060714`), `PhoneMockup`, `LaptopMockup`, diagram animasi, dan maskot Robot ZR.
-   - Komposisi Remotion: `AutoVideo` dan `AutoThumbnail` (Robot ZR ekspresif).
+   - Engine: Remotion 4.0 (`remotion-app/src/motion/`), palet Violet-Cyan-Amber + Grey (`#060714`), `PhoneMockup`, `LaptopMockup`, diagram animasi, dan maskot Robot ZR.
+   - Komposisi Remotion: `AutoVideo` dan `AutoThumbnail` (Robot ZR).
    - Prompt jadwal: `content/motion/AUTOMATION_PROMPT.md` (disarankan pagi, 08:30 WIB).
 
-2. **Kartun Edukasi 2D (`content/cartoon/`)**
-   - Gaya: Kartun 2D Thick-Ink dengan kamera 2D anti-glitch (`SmoothCartoonCam`) dan overlap 12 frame.
-   - Cast resmi: Host **ZR** (tampil solo di Beat 1 dan menjadi ikon thumbnail), **Zaki** (logis), **Rama** (polos), dan **Dino** (impulsif). Tanpa Robot ZR.
-   - Rotasi 5 pilar harian: `psikologi-uang`, `trik-marketing`, `psikologi-otak`, `teknologi-hidup`, `fakta-perbandingan`.
-   - Komposisi Remotion: `AutoCartoon` dan `AutoCartoonThumbnail` (Host Chibi ZR).
-   - Prompt jadwal: `content/cartoon/AUTOMATION_PROMPT.md` (disarankan sore, 18:30 WIB).
+2. **Animasi Multi-Style 2D (`content/animation/`)**
+   - Engine: Canvas2D deterministik (`kinetic-story-director` + `rig2d.js` + `styles.js` + `rough.js` + `character-acting-2d` + `multi-style-motion-gfx` + `visual-motion-critic`) dengan subtitle dark pill dan watermark `@zamallrock` otomatis.
+   - Gaya dinamis berganti per beat (minimal 3 gaya per video): `character-acting` (2-bone IK), `editorial-motion`, `sketch-notebook`, `collage-25d`, dan `spatial-3d`.
+   - Thumbnail: `AutoAnimationThumbnail` (Remotion, tema Violet `@zamallrock` dengan karakter 2D ber-hoodie `ZR` sebagai default).
+   - Prompt jadwal: `content/animation/AUTOMATION_PROMPT.md` (disarankan sore, 18:30 WIB).
 
 ## Struktur Repositori
 
@@ -25,38 +24,36 @@ ZR_Studio_Automation/
 ├── AGENTS.md                        # Router jalur konten dan aturan kerja agen
 ├── .env.example                     # Daftar environment variables yang dibutuhkan
 ├── .agents/
-│   ├── environment.json             # 1x setup VM (Python, FFmpeg, Remotion Chromium)
-│   ├── rules/remotion.md            # Aturan animasi deterministik dan anti-glitch 2D
+│   ├── environment.json             # 1x setup VM (Python, FFmpeg, Playwright, Remotion)
+│   ├── rules/remotion.md            # Aturan animasi deterministik
 │   └── skills/
 │       ├── zr-motion/               # Skill khusus Motion Tech/AI
-│       ├── zr-cartoon/              # Skill khusus Kartun 2D + Cast Bible + 5 Pilar
+│       ├── kinetic-story-director/  # Engine & skrip jalur Animasi Multi-Style 2D
+│       ├── character-acting-2d/     # Kamus akting & pose 2-bone IK
+│       ├── multi-style-motion-gfx/  # Resep transisi & multi-gaya visual
+│       ├── visual-motion-critic/    # Checklist QA storyboard & motion grid
 │       ├── remotion-*/              # Skill resmi Remotion
 │       └── antislop*/               # Filter kualitas kode, UI, dan tulisan
 ├── content/
 │   ├── motion/
 │   │   ├── AUTOMATION_PROMPT.md     # Prompt Antigravity Automations (jalur motion)
 │   │   └── history.json             # Riwayat topik AI anti-duplikat
-│   └── cartoon/
-│       ├── AUTOMATION_PROMPT.md     # Prompt Antigravity Automations (jalur kartun)
-│       └── history.json             # Riwayat pilar & topik kartun anti-duplikat
+│   └── animation/
+│       ├── AUTOMATION_PROMPT.md     # Prompt Antigravity Automations (jalur animation)
+│       └── history.json             # Riwayat topik animasi anti-duplikat
 ├── remotion-app/
-│   ├── public/
-│   │   ├── audio/                   # bgm.mp3 (+ vo_motion.mp3 / vo_cartoon.mp3 saat runtime)
-│   │   ├── sfx/                     # whoosh.mp3, focus.mp3
-│   │   ├── credit/                  # badge-zamallrock-glass.png
-│   │   ├── fonts/                   # BricolageGrotesque, PlusJakartaSans, IBMPlexMono
-│   │   └── data/                    # motion_episode.json & cartoon_episode.json (runtime)
+│   ├── public/                      # bgm.mp3, sfx/, credit/, fonts/
 │   └── src/
-│       ├── Root.tsx                 # 4 komposisi: AutoVideo, AutoThumbnail, AutoCartoon, AutoCartoonThumbnail
+│       ├── Root.tsx                 # AutoVideo, AutoThumbnail, AutoAnimationThumbnail
 │       ├── shared/                  # easing.ts, SceneCaptions.tsx
 │       ├── motion/                  # Kode Motion Tech/AI + Robot ZR
-│       └── cartoon/                 # Kode Kartun 2D + Host ZR + Zaki, Rama, Dino
+│       └── animation/               # AutoAnimationThumbnail (3 varian gaya)
 ├── tools/
-│   ├── build_voiceover.py           # Gemini 2.5 Flash TTS Charon (NO edge-tts) untuk --mode motion|cartoon
+│   ├── build_voiceover.py           # Gemini 2.5 Flash TTS Charon (NO edge-tts) untuk --mode motion|animation
 │   ├── quality_gate.py              # Validasi 1080x1920, durasi, audio, & 0 black frames
 │   ├── publish_all.py               # Upload 4 platform + thumbnail + update history + Telegram
 │   └── notify_telegram.py           # Pengirim laporan teks & foto thumbnail ke Telegram
-└── out/                             # Di-gitignore (out/motion/ dan out/cartoon/)
+└── out/                             # Di-gitignore (out/motion/ dan out/animation/)
 ```
 
 ## Cara Pakai di Antigravity Remote & Automations
@@ -65,5 +62,5 @@ ZR_Studio_Automation/
 2. Isi 1 set environment variables sesuai `.env.example` (`GEMINI_API_KEY`, `GEMINI_API_KEY_2`, token 4 platform, Cloudflare R2, Telegram, dan `DRY_RUN=true` untuk tes awal).
 3. Buat 2 jadwal di Antigravity Automations:
    - Jadwal 1 (Motion Tech/AI): salin isi `content/motion/AUTOMATION_PROMPT.md`.
-   - Jadwal 2 (Kartun 2D ZR): salin isi `content/cartoon/AUTOMATION_PROMPT.md`.
+   - Jadwal 2 (Animasi Multi-Style 2D): salin isi `content/animation/AUTOMATION_PROMPT.md`.
 4. Setelah kedua tes `DRY_RUN=true` sukses dan laporan beserta foto thumbnail masuk ke Telegram, ubah `DRY_RUN=false`.

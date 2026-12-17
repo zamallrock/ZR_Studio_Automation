@@ -11,40 +11,39 @@ sys.path.insert(0, str(ROOT))
 from tools.notify_telegram import send_telegram  # noqa: E402
 
 FPS = 30
+VO_SCRIPT = ROOT / ".agents" / "skills" / "zr-motion" / "scripts" / "make_voiceover.py"
 
 MODE_DEFAULTS = {
     "motion": {
         "episode": ROOT / "remotion-app" / "public" / "data" / "motion_episode.json",
         "output": ROOT / "remotion-app" / "public" / "audio" / "vo_motion.mp3",
         "vo_rel": "audio/vo_motion.mp3",
-        "vo_script": ROOT / ".agents" / "skills" / "zr-motion" / "scripts" / "make_voiceover.py",
         "label": "ZR Motion",
     },
-    "cartoon": {
-        "episode": ROOT / "remotion-app" / "public" / "data" / "cartoon_episode.json",
-        "output": ROOT / "remotion-app" / "public" / "audio" / "vo_cartoon.mp3",
-        "vo_rel": "audio/vo_cartoon.mp3",
-        "vo_script": ROOT / ".agents" / "skills" / "zr-cartoon" / "scripts" / "make_voiceover.py",
-        "label": "ZR Cartoon",
+    "animation": {
+        "episode": ROOT / "remotion-app" / "public" / "data" / "animation_episode.json",
+        "project_dir": ROOT / "out" / "animation" / "project",
+        "output": ROOT / "out" / "animation" / "project" / "vo_animation.mp3",
+        "label": "ZR Animation",
     },
 }
 
 
-def get_audio_duration(mp3_path: Path) -> float:
+def get_audio_duration(audio_path: Path) -> float:
     cmd = [
         "ffprobe", "-v", "error",
         "-show_entries", "format=duration",
         "-of", "default=noprint_wrappers=1:nokey=1",
-        str(mp3_path),
+        str(audio_path),
     ]
     res = subprocess.run(cmd, capture_output=True, text=True, check=True)
     return float(res.stdout.strip())
 
 
-def detect_speech_segments(mp3_path: Path, duration: float) -> list[tuple[float, float]]:
+def detect_speech_segments(audio_path: Path, duration: float) -> list[tuple[float, float]]:
     proc = subprocess.run(
         [
-            "ffmpeg", "-i", str(mp3_path),
+            "ffmpeg", "-i", str(audio_path),
             "-af", "silencedetect=noise=-34dB:d=0.14",
             "-f", "null", "-",
         ],
@@ -106,7 +105,7 @@ def _split_clauses(words: list[str]) -> list[list[str]]:
 def _assign_clauses_to_segments(
     clauses: list[list[str]], segments: list[tuple[float, float]]
 ) -> list[tuple[list[str], tuple[float, float]]]:
-    # Align contiguous punctuation clauses to acoustic speech segments via DP.
+    # Align punctuation clauses to acoustic speech segments via dynamic programming.
     m = len(segments)
     n = len(clauses)
     clause_w = [sum(_estimate_word_weight(w) for w in c) for c in clauses]
@@ -244,116 +243,147 @@ def build_caption_lines_from_timings(
     return caption_lines
 
 
-def build_caption_lines(script_text: str, mp3_path: Path, duration: float, fps: int = FPS) -> list[dict]:
-    segments = detect_speech_segments(mp3_path, duration)
-    timings = compute_word_timings(script_text, segments)
-    return build_caption_lines_from_timings(timings, duration, fps)
+def build_animation_words_json(
+    beats: list[dict], word_timings: list[tuple[str, float, float]]
+) -> list[dict]:
+    """Attach exact beat_id tags to word timings for kinetic-story-director plan_and_audit.py."""
+    beat_ids_per_word: list[str] = []
+    for b in beats:
+        bid = str(b.get("id", "B1"))
+        nar = str(b.get("narration") or "").strip()
+        for w in nar.split():
+            if w:
+                beat_ids_per_word.append(bid)
+
+    out: list[dict] = []
+    last_bid = beat_ids_per_word[-1] if beat_ids_per_word else "B1"
+    for idx, (word, t0, t1) in enumerate(word_timings):
+        bid = beat_ids_per_word[idx] if idx < len(beat_ids_per_word) else last_bid
+        out.append({
+            "word": word,
+            "start": round(t0, 4),
+            "end": round(t1, 4),
+            "beat_id": bid,
+        })
+    return out
 
 
-def extract_beat_narrations(episode: dict) -> list[str]:
-    keys = ("beat1_intro", "beat2_comparison", "beat3_fact", "beat4_finale")
-    parts = []
-    for k in keys:
-        nar = ((episode.get(k) or {}).get("narration") or "").strip()
-        if nar:
-            parts.append(nar)
-    return parts if len(parts) == 4 else []
+def synthesize_gemini_vo(script_text: str, out_mp3: Path, mode_label: str) -> None:
+    out_mp3.parent.mkdir(parents=True, exist_ok=True)
+    cmd = [sys.executable, str(VO_SCRIPT), script_text, str(out_mp3)]
+    proc = subprocess.run(cmd, capture_output=True, text=True)
+    if proc.stdout:
+        print(proc.stdout)
+    if proc.stderr:
+        print(proc.stderr, file=sys.stderr)
 
+    # Exit code 42 means all Gemini keys hit quota: stop immediately, never fall back to edge-tts.
+    if proc.returncode == 42:
+        send_telegram(
+            f"<b>ZR STUDIO AUTOMATION BERHENTI (EXIT 42 · {mode_label})</b>\n"
+            "Semua Gemini API key terkena limit saat membuat VO Charon.\n"
+            "Fallback edge-tts dinonaktifkan sesuai aturan @zamallrock."
+        )
+        sys.exit(42)
 
-def compute_beat_frames(
-    beat_narrations: list[str],
-    word_timings: list[tuple[str, float, float]],
-    total_frames: int,
-    fps: int = FPS,
-) -> dict[str, int]:
-    if len(beat_narrations) != 4 or not word_timings:
-        return {
-            "b1": 0,
-            "b2": round(total_frames * 0.21),
-            "b3": round(total_frames * 0.59),
-            "b4": round(total_frames * 0.84),
-        }
-
-    counts = [len([w for w in nar.split() if w]) for nar in beat_narrations]
-    n_words = len(word_timings)
-    idx_b2 = min(n_words - 1, max(1, counts[0]))
-    idx_b3 = min(n_words - 1, max(idx_b2 + 1, counts[0] + counts[1]))
-    idx_b4 = min(n_words - 1, max(idx_b3 + 1, counts[0] + counts[1] + counts[2]))
-
-    b1 = 0
-    b2 = max(45, round(word_timings[idx_b2][1] * fps) - 3)
-    b3 = max(b2 + 60, round(word_timings[idx_b3][1] * fps) - 3)
-    b4 = max(b3 + 60, round(word_timings[idx_b4][1] * fps) - 3)
-
-    max_b4 = max(b3 + 45, total_frames - 45)
-    b4 = min(b4, max_b4)
-    return {"b1": b1, "b2": b2, "b3": b3, "b4": b4}
+    if proc.returncode != 0:
+        sys.exit(proc.returncode)
 
 
 def main():
     parser = argparse.ArgumentParser(
-        description="Generate VO Gemini TTS Charon (tanpa fallback edge-tts) untuk mode motion atau cartoon."
+        description="Generate VO Gemini TTS Charon (tanpa fallback edge-tts) untuk mode motion atau animation."
     )
-    parser.add_argument("--mode", choices=["motion", "cartoon"], default="motion", help="Jalur konten: motion atau cartoon")
+    parser.add_argument("--mode", choices=["motion", "animation"], default="motion", help="Jalur konten: motion atau animation")
     parser.add_argument("--episode", help="Path ke JSON episode (opsional, otomatis sesuai --mode)")
-    parser.add_argument("--text", help="Teks naskah langsung (opsional, menimpa narasi di JSON episode)")
-    parser.add_argument("--output", help="Path output MP3 (opsional, otomatis sesuai --mode)")
-    parser.add_argument("--align-only", action="store_true", help="Hanya selaraskan caption_lines dari MP3 yang sudah ada")
+    parser.add_argument("--project-dir", help="Folder project kinetic-story-director (khusus --mode animation)")
+    parser.add_argument("--text", help="Teks naskah langsung (opsional)")
+    parser.add_argument("--output", help="Path output MP3 (opsional)")
+    parser.add_argument("--align-only", action="store_true", help="Hanya selaraskan timing dari audio yang sudah ada")
     args = parser.parse_args()
 
     cfg = MODE_DEFAULTS[args.mode]
+
+    if args.mode == "animation":
+        project_dir = Path(args.project_dir) if args.project_dir else cfg["project_dir"]
+        beats_path = project_dir / "beats.json"
+        if not beats_path.is_file():
+            print(f"ERROR: beats.json tidak ditemukan di {beats_path}", file=sys.stderr)
+            sys.exit(1)
+
+        beats_cfg = json.loads(beats_path.read_text(encoding="utf-8"))
+        beats = beats_cfg.get("beats") or []
+        script_text = (
+            args.text.strip()
+            if args.text
+            else " ".join(str(b.get("narration") or "").strip() for b in beats if str(b.get("narration") or "").strip())
+        )
+        if not script_text:
+            print("ERROR: Narasi di beats.json kosong.", file=sys.stderr)
+            sys.exit(1)
+
+        out_mp3 = Path(args.output) if args.output else (project_dir / "vo_animation.mp3")
+        voice_wav = project_dir / "voice.wav"
+
+        if not args.align_only:
+            synthesize_gemini_vo(script_text, out_mp3, cfg["label"])
+            # kinetic-story-director sfx_studio.py requires 48 kHz mono PCM16 voice.wav
+            subprocess.run(
+                [
+                    "ffmpeg", "-y", "-loglevel", "error",
+                    "-i", str(out_mp3),
+                    "-ar", "48000", "-ac", "1", "-c:a", "pcm_s16le",
+                    str(voice_wav),
+                ],
+                check=True,
+            )
+
+        audio_ref = voice_wav if voice_wav.is_file() else out_mp3
+        duration = get_audio_duration(audio_ref)
+        segments = detect_speech_segments(audio_ref, duration)
+        word_timings = compute_word_timings(script_text, segments)
+        words_json = build_animation_words_json(beats, word_timings)
+        (project_dir / "words.json").write_text(
+            json.dumps(words_json, indent=2, ensure_ascii=False), encoding="utf-8"
+        )
+
+        ep_path = Path(args.episode) if args.episode else cfg["episode"]
+        if ep_path.is_file():
+            ep = json.loads(ep_path.read_text(encoding="utf-8"))
+            ep["audio_duration_sec"] = round(duration, 2)
+            ep["voiceover_script"] = script_text
+            ep_path.write_text(json.dumps(ep, indent=2, ensure_ascii=False), encoding="utf-8")
+
+        result = {
+            "mode": "animation",
+            "project_dir": str(project_dir),
+            "voice_wav": str(voice_wav),
+            "words_json": str(project_dir / "words.json"),
+            "word_count": len(words_json),
+            "audio_duration_sec": round(duration, 2),
+            "within_15s_to_58s_limit": 14.0 <= duration <= 57.5,
+        }
+        print(json.dumps(result, indent=2, ensure_ascii=False))
+        return
+
+    # Motion mode
     ep_path = Path(args.episode) if args.episode else cfg["episode"]
     out_mp3 = Path(args.output) if args.output else cfg["output"]
-    vo_script = cfg["vo_script"]
     episode = json.loads(ep_path.read_text(encoding="utf-8")) if ep_path.exists() else {}
-
-    beat_narrations = extract_beat_narrations(episode) if (args.mode == "cartoon" and not args.text) else []
-    if args.text:
-        script_text = args.text.strip()
-    elif beat_narrations:
-        script_text = " ".join(beat_narrations).strip()
-        episode["voiceover_script"] = script_text
-    else:
-        script_text = (episode.get("voiceover_script") or "").strip()
-
+    script_text = (args.text or episode.get("voiceover_script") or "").strip()
     if not script_text:
-        print("ERROR: Naskah voiceover kosong. Isi voiceover_script atau narasi beat di episode JSON.", file=sys.stderr)
+        print("ERROR: Naskah voiceover kosong di motion_episode.json.", file=sys.stderr)
         sys.exit(1)
 
     if not args.align_only:
-        out_mp3.parent.mkdir(parents=True, exist_ok=True)
-        cmd = [sys.executable, str(vo_script), script_text, str(out_mp3)]
-        proc = subprocess.run(cmd, capture_output=True, text=True)
-        if proc.stdout:
-            print(proc.stdout)
-        if proc.stderr:
-            print(proc.stderr, file=sys.stderr)
-
-        # Exit code 42 means all Gemini keys hit quota: stop immediately, never fall back to edge-tts.
-        if proc.returncode == 42:
-            send_telegram(
-                f"<b>ZR STUDIO AUTOMATION BERHENTI (EXIT 42 · {cfg['label']})</b>\n"
-                "Semua Gemini API key terkena limit saat membuat VO Charon.\n"
-                "Fallback edge-tts dinonaktifkan sesuai aturan @zamallrock."
-            )
-            sys.exit(42)
-
-        if proc.returncode != 0:
-            sys.exit(proc.returncode)
+        synthesize_gemini_vo(script_text, out_mp3, cfg["label"])
 
     duration = get_audio_duration(out_mp3)
-    tail_pad = 0.9 if args.mode == "cartoon" else 1.0
-    total_seconds = max(15.2, min(duration + tail_pad, 58.5))
+    total_seconds = max(15.2, min(duration + 1.0, 58.5))
     total_frames = math.ceil(total_seconds * FPS)
-
     segments = detect_speech_segments(out_mp3, duration)
     word_timings = compute_word_timings(script_text, segments)
     caption_lines = build_caption_lines_from_timings(word_timings, duration, FPS)
-    beat_frames = (
-        compute_beat_frames(beat_narrations, word_timings, total_frames, FPS)
-        if args.mode == "cartoon"
-        else None
-    )
 
     if episode:
         episode["audio_duration_sec"] = round(duration, 2)
@@ -362,12 +392,10 @@ def main():
         episode["has_voiceover"] = True
         episode["voiceover_file"] = cfg["vo_rel"]
         episode["caption_lines"] = caption_lines
-        if beat_frames is not None:
-            episode["beat_frames"] = beat_frames
         ep_path.write_text(json.dumps(episode, indent=2, ensure_ascii=False), encoding="utf-8")
 
     result = {
-        "mode": args.mode,
+        "mode": "motion",
         "output_mp3": str(out_mp3),
         "audio_duration_sec": round(duration, 2),
         "fps": FPS,
@@ -375,20 +403,7 @@ def main():
         "caption_lines_count": len(caption_lines),
         "within_15s_to_58s_limit": 14.0 <= duration <= 57.5,
     }
-    if beat_frames is not None:
-        result["beat_frames"] = beat_frames
-
     print(json.dumps(result, indent=2, ensure_ascii=False))
-    if duration < 14.0:
-        print(
-            f"WARNING: Durasi VO {duration:.2f}s cukup pendek (<14s). Tambah detail naskah agar video padat.",
-            file=sys.stderr,
-        )
-    if duration > 57.5:
-        print(
-            f"WARNING: Durasi VO {duration:.2f}s mendekati/melewati 58s. Persingkat naskah agar aman di 4 platform.",
-            file=sys.stderr,
-        )
 
 
 if __name__ == "__main__":

@@ -92,7 +92,7 @@ def verify_video(video_path: Path, report_path: Path) -> dict:
 
 def main():
     parser = argparse.ArgumentParser(description="Validasi teknis MP4 (termasuk anti-black-frame) sebelum upload.")
-    parser.add_argument("--mode", choices=["motion", "cartoon"], default="motion", help="Jalur konten: motion atau cartoon")
+    parser.add_argument("--mode", choices=["motion", "animation"], default="motion", help="Jalur konten: motion atau animation")
     parser.add_argument("--video", help="Path ke file MP4 (opsional, default out/<mode>/final.mp4)")
     parser.add_argument("--report", help="Path output qc_report.json (opsional, default out/<mode>/qc_report.json)")
     args = parser.parse_args()

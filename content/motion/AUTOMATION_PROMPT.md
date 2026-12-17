@@ -11,7 +11,7 @@ Jalankan produksi dan publikasi 1 video motion graphic vertikal 9:16 harian (jal
    - Jalankan `git pull origin main`.
    - Baca `AGENTS.md`, `.agents/rules/remotion.md`, `.agents/skills/zr-motion/SKILL.md`, `references/art-direction.md`, `references/motion-primitives.md`, dan `content/motion/history.json`.
    - Pastikan `ffmpeg`, dependensi Python (`pip install -r requirements.txt`), dan Remotion (`cd remotion-app && npm install && npx remotion browser ensure`) tersedia.
-   - Patuhi batas jalur: gunakan hanya folder `content/motion/`, skill `zr-motion`, dan kode di `remotion-app/src/motion/`. Jangan menyentuh `remotion-app/src/cartoon/`.
+   - Patuhi batas jalur: gunakan hanya folder `content/motion/`, skill `zr-motion`, dan kode di `remotion-app/src/motion/`. Jangan menyentuh jalur `content/animation/`.
 
 2. RISET TOPIK AI TERBARU & NASKAH (ANTI-DUPLIKAT)
    - Cari 1 topik terbaru dan faktual seputar AI, AI Agent, agent skill, plugin AI, MCP, atau perkembangan teknologi AI yang belum pernah dibahas di `content/motion/history.json`.
