@@ -1,5 +1,7 @@
 # ZR Studio Automation (`ZR_Studio_Automation`)
 
+> Automated 9:16 short-form video studio for `@zamallrock`: motion graphics, 2D animation, Gemini TTS voiceover, auto thumbnails, and 4-platform publishing.
+
 Repositori produksi video otomatis 9:16 untuk 4 akun `@zamallrock` (YouTube Shorts, TikTok, Instagram Reels, Facebook Reels) berbasis Google Antigravity Remote dan Antigravity Automations.
 
 Satu repositori ini menampung 2 jalur konten terpisah di bawah folder `content/` dengan 1 set secrets, 1 setup VM, dan 1 pipeline publikasi bersama.
