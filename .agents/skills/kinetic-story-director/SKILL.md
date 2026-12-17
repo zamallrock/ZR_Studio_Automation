@@ -13,6 +13,7 @@ Orchestrate a multi-style Canvas2D animation pipeline (`engine/`) + FFmpeg + **G
 
 ## Companion Skills (Activate Together)
 
+- `zr-animation`: parent studio standard for `@zamallrock` 9:16 safe-zone, `AutoAnimationThumbnail`, zero-error loop, and track isolation.
 - `character-acting-2d`: 2-bone IK grounded poses, anticipation/overshoot/settle, squash-and-stretch, and acting dictionary.
 - `multi-style-motion-gfx`: multi-style transitions, typography, polaroid/collage, rough sketch, and 3D camera grammar.
 - `visual-motion-critic`: visual QA checklist for storyboard stills and motion-grid inspection.
@@ -38,7 +39,7 @@ Write `out/animation/project/beats.json` with dynamic multi-style switching:
 ```bash
 python tools/build_voiceover.py --mode animation --project-dir out/animation/project
 ```
-Generates `out/animation/project/voice.wav` (48 kHz mono) and `out/animation/project/words.json` using multi-key Gemini TTS `Charon`. On exit code `42` (all keys limited), stop immediately.
+Generates `out/animation/project/voice.wav` (48 kHz mono) and `out/animation/project/words.json` using multi-key Gemini 3.8 Flash TTS `Charon`. When all keys hit limit, `build_voiceover.py` alerts Telegram and waits up to 15 minutes for a new key (`AIza...`) or `lanjut` to resume; on timeout (`exit code 42`), keep progress intact and pause for a new key.
 
 ### 4. Timeline Lock and Anti-Robotic Audit Gate
 ```bash

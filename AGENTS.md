@@ -9,11 +9,11 @@ Semua jalur konten berbagi 1 set environment, 1 set kredensial `.env`, 1 instala
 | Jalur | Folder Konten | Engine & Skill Wajib | Thumbnail | Output Sementara |
 |---|---|---|---|---|
 | `motion` (Tech / AI) | `content/motion/` | Remotion (`zr_engine/src/motion/`) + `zr-motion` | `AutoThumbnail` (Robot ZR) | `out/motion/` |
-| `animation` (Multi-Style 2D) | `content/animation/` | Canvas2D (`kinetic-story-director`, `character-acting-2d`, `multi-style-motion-gfx`, `visual-motion-critic`) | `AutoAnimationThumbnail` | `out/animation/` |
+| `animation` (Multi-Style 2D) | `content/animation/` | Canvas2D (`zr-animation` + `kinetic-story-director`, `character-acting-2d`, `multi-style-motion-gfx`, `visual-motion-critic`) | `AutoAnimationThumbnail` | `out/animation/` |
 
 Aturan pemisahan:
 1. Saat menjalankan tugas `motion`, baca `content/motion/history.json`, skill `zr-motion`, dan gunakan `--mode motion` pada seluruh skrip di `tools/`.
-2. Saat menjalankan tugas `animation`, baca `content/animation/history.json`, ikuti `kinetic-story-director` + 3 skill pendampingnya, dan gunakan `--mode animation` pada seluruh skrip di `tools/`.
+2. Saat menjalankan tugas `animation`, baca `content/animation/history.json`, skill `zr-animation` beserta 4 skill pendampingnya (`kinetic-story-director`, `character-acting-2d`, `multi-style-motion-gfx`, `visual-motion-critic`), dan gunakan `--mode animation` pada seluruh skrip di `tools/`.
 3. Kedua jalur wajib menerapkan `antislop` (tanpa angka/klaim palsu, tanpa em dash, copy alami) dan `.agents/rules/remotion.md`.
 
 ## Aturan Produksi Bersama

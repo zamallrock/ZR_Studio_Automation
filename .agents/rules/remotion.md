@@ -1,6 +1,6 @@
 # Remotion 4.0 Frame-Deterministic Rules
 
-Applies to all Remotion compositions in `zr_engine/` (`AutoVideo`, `AutoThumbnail`, `AutoAnimationThumbnail`) and skill `.agents/skills/zr-motion/`:
+Applies to all Remotion compositions in `zr_engine/` (`AutoVideo`, `AutoThumbnail`, `AutoAnimationThumbnail`) and skills `.agents/skills/zr-motion/` and `.agents/skills/zr-animation/`:
 
 1. **Frame-deterministic animation (zero flicker):**
    - Never use CSS `transition`, CSS `@keyframes` / `animation`, Tailwind `animate-*` classes, `setTimeout`, `setInterval`, `Date.now()`, or `Math.random()`. Headless parallel rendering evaluates frames out of order, causing CSS or timer animations to flicker or freeze. Use Remotion's deterministic `random("seed")` if randomness is needed.

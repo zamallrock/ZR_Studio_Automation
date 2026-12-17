@@ -14,7 +14,7 @@ Satu repositori ini menampung 2 jalur konten terpisah di bawah folder `content/`
    - Prompt jadwal: `content/motion/AUTOMATION_PROMPT.md` (disarankan siang, 11:00 WIB -> tayang ~11:30 WIB untuk puncak makan siang).
 
 2. **Animasi Multi-Style 2D (`content/animation/`)**
-   - Engine: Canvas2D deterministik (`kinetic-story-director` + `rig2d.js` + `styles.js` + `rough.js` + `character-acting-2d` + `multi-style-motion-gfx` + `visual-motion-critic`) dengan subtitle dark pill dan watermark `@zamallrock` otomatis.
+   - Engine: Canvas2D deterministik (`zr-animation` + `kinetic-story-director`, `character-acting-2d`, `multi-style-motion-gfx`, `visual-motion-critic`) dengan subtitle dark pill dan watermark `@zamallrock` otomatis.
    - Gaya dinamis berganti per beat (minimal 3 gaya per video): `character-acting` (2-bone IK), `editorial-motion`, `sketch-notebook`, `collage-25d`, dan `spatial-3d`.
    - Thumbnail: `AutoAnimationThumbnail` (Remotion, tema Violet `@zamallrock` dengan karakter 2D ber-hoodie `ZR` sebagai default).
    - Prompt jadwal: `content/animation/AUTOMATION_PROMPT.md` (disarankan malam, 18:15 WIB -> tayang ~18:45 WIB untuk prime time malam).
@@ -29,7 +29,8 @@ ZR_Studio_Automation/
 │   ├── environment.json             # 1x setup VM (Python, FFmpeg, Playwright, Remotion)
 │   ├── rules/remotion.md            # Aturan animasi deterministik
 │   └── skills/
-│       ├── zr-motion/               # Skill khusus Motion Tech/AI
+│       ├── zr-motion/               # Skill standar Motion Tech/AI (@zamallrock)
+│       ├── zr-animation/            # Skill standar Animasi Multi-Style 2D (@zamallrock)
 │       ├── kinetic-story-director/  # Engine & skrip jalur Animasi Multi-Style 2D
 │       ├── character-acting-2d/     # Kamus akting & pose 2-bone IK
 │       ├── multi-style-motion-gfx/  # Resep transisi & multi-gaya visual
