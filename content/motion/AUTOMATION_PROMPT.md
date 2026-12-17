@@ -1,6 +1,6 @@
 # Prompt Antigravity Automations: Jalur Motion Tech & AI
 
-Jadwal disarankan: harian pukul **08:30 WIB** (`Asia/Jakarta`) agar selesai render, QC, dan upload sebelum **09:00 WIB**.
+Jadwal disarankan: harian pukul **11:00 WIB** (`Asia/Jakarta`) agar selesai render, QC, dan upload sekitar **11:25–11:35 WIB** tepat sebelum puncak istirahat siang (**12:00–13:30 WIB**).
 
 Salin seluruh blok di bawah ini ke kolom instruksi **Antigravity Automations**:
 

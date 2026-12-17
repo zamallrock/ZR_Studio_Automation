@@ -1,6 +1,6 @@
 # Prompt Antigravity Automations: Jalur Animasi Multi-Style 2D
 
-Jadwal disarankan: harian pukul **18:30 WIB** (`Asia/Jakarta`) agar tidak bentrok dengan jadwal pagi jalur `motion`, dan selesai sebelum **19:00 WIB**.
+Jadwal disarankan: harian pukul **18:15 WIB** (`Asia/Jakarta`) agar tidak bentrok dengan jadwal siang jalur `motion`, dan selesai upload sekitar **18:40–18:50 WIB** tepat sebelum prime time malam (**19:00–21:30 WIB**).
 
 Salin seluruh blok di bawah ini ke kolom instruksi **Antigravity Automations**:
 

@@ -11,13 +11,13 @@ Satu repositori ini menampung 2 jalur konten terpisah di bawah folder `content/`
 1. **Motion Tech & AI (`content/motion/`)**
    - Engine: Remotion 4.0 (`zr_engine/src/motion/`), palet Violet-Cyan-Amber + Grey (`#060714`), `PhoneMockup`, `LaptopMockup`, diagram animasi, dan maskot Robot ZR.
    - Komposisi Remotion: `AutoVideo` dan `AutoThumbnail` (Robot ZR).
-   - Prompt jadwal: `content/motion/AUTOMATION_PROMPT.md` (disarankan pagi, 08:30 WIB).
+   - Prompt jadwal: `content/motion/AUTOMATION_PROMPT.md` (disarankan siang, 11:00 WIB -> tayang ~11:30 WIB untuk puncak makan siang).
 
 2. **Animasi Multi-Style 2D (`content/animation/`)**
    - Engine: Canvas2D deterministik (`kinetic-story-director` + `rig2d.js` + `styles.js` + `rough.js` + `character-acting-2d` + `multi-style-motion-gfx` + `visual-motion-critic`) dengan subtitle dark pill dan watermark `@zamallrock` otomatis.
    - Gaya dinamis berganti per beat (minimal 3 gaya per video): `character-acting` (2-bone IK), `editorial-motion`, `sketch-notebook`, `collage-25d`, dan `spatial-3d`.
    - Thumbnail: `AutoAnimationThumbnail` (Remotion, tema Violet `@zamallrock` dengan karakter 2D ber-hoodie `ZR` sebagai default).
-   - Prompt jadwal: `content/animation/AUTOMATION_PROMPT.md` (disarankan sore, 18:30 WIB).
+   - Prompt jadwal: `content/animation/AUTOMATION_PROMPT.md` (disarankan malam, 18:15 WIB -> tayang ~18:45 WIB untuk prime time malam).
 
 ## Struktur Repositori
 
