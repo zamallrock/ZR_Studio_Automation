@@ -387,7 +387,7 @@ def run_full_render_cdp(
     ff_proc = subprocess.Popen(
         [
             "ffmpeg", "-y", "-loglevel", "error",
-            "-f", "image2pipe", "-vcodec", "png", "-r", str(fps),
+            "-f", "image2pipe", "-vcodec", "mjpeg", "-r", str(fps),
             "-i", "-",
             "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "16", "-preset", "veryfast",
             "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709",

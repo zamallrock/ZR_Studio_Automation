@@ -378,9 +378,9 @@
       renderFrame(frame);
       return true;
     };
-    window.__CAPTURE_FRAME = (frame) => {
+    window.__CAPTURE_FRAME = (frame, mime = 'image/png', quality = 0.92) => {
       renderFrame(frame);
-      return canvas.toDataURL('image/png');
+      return canvas.toDataURL(mime, quality);
     };
     window.__GET_META = () => ({
       width: canvas.width,

@@ -17,6 +17,8 @@ const height = parseInt(getArg("--height", "1920"), 10);
 const framesJson = getArg("--frames-json");
 const outDir = getArg("--out-dir");
 const pipeAll = parseInt(getArg("--pipe-frames", "0"), 10);
+const startFrame = parseInt(getArg("--start-frame", "0"), 10);
+const endFrame = parseInt(getArg("--end-frame", String(Math.max(0, pipeAll - 1))), 10);
 const debugPort = parseInt(getArg("--debug-port", String(9300 + Math.floor(Math.random() * 500))), 10);
 
 if (!url) {
@@ -126,9 +128,10 @@ async function run() {
       fs.writeFileSync(path.join(outDir, item.filename), Buffer.from(b64, "base64"));
     }
   } else if (pipeAll > 0) {
-    for (let f = 0; f < pipeAll; f++) {
+    const lastF = Math.min(pipeAll - 1, endFrame);
+    for (let f = startFrame; f <= lastF; f++) {
       const res = await cdp.send("Runtime.evaluate", {
-        expression: `window.__CAPTURE_FRAME(${f})`,
+        expression: `window.__CAPTURE_FRAME(${f}, 'image/jpeg', 0.92)`,
         returnByValue: true,
       });
       const dataUrl = res?.result?.value || "";
@@ -137,8 +140,8 @@ async function run() {
       if (!process.stdout.write(buf)) {
         await new Promise((r) => process.stdout.once("drain", r));
       }
-      if (f % 60 === 0 || f === pipeAll - 1) {
-        process.stderr.write(`[cdp_bridge] Rendered frame ${f + 1}/${pipeAll}\n`);
+      if ((f - startFrame) % 100 === 0 || f === lastF) {
+        process.stderr.write(`[cdp_bridge] Rendered frame ${f}/${lastF}\n`);
       }
     }
   }
