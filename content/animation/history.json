@@ -1,3 +1,33 @@
 {
-  "episodes": []
+  "episodes": [
+    {
+      "date": "2026-12-17",
+      "timestamp_wib": "2026-12-17T18:38:35.688484+07:00",
+      "mode": "animation",
+      "topic": "Trik Harga Decoy Effect: Kenapa Sering Ambil Ukuran Paling Mahal",
+      "duration_sec": 32.82,
+      "publish": {
+        "facebook": {
+          "ok": true,
+          "skipped": true,
+          "detail": "Dilewati (credential Facebook belum diisi)"
+        },
+        "tiktok": {
+          "ok": true,
+          "skipped": true,
+          "detail": "Dilewati (credential TikTok belum diisi)"
+        },
+        "instagram": {
+          "ok": true,
+          "skipped": true,
+          "detail": "Dilewati (credential Instagram/R2 belum diisi)"
+        },
+        "youtube": {
+          "ok": true,
+          "detail": "https://youtube.com/shorts/ELoCUI6Kj4M (+ thumbnail)"
+        }
+      },
+      "pillar": "psikologi-uang"
+    }
+  ]
 }
