@@ -10,7 +10,7 @@ Jalankan produksi dan publikasi 1 video animasi multi-style vertikal 9:16 harian
 ATURAN WAJIB ZERO-ERROR & TELEGRAM:
 - JANGAN PERNAH mengirim notifikasi error teknis (dependensi, audit timeline, `scenes.js`, audio mix, render, thumbnail, QC, atau publish) ke Telegram.
 - Jika terjadi error teknis di tahap mana pun, analisis akar masalahnya, perbaiki langsung di sumbernya, lalu jalankan ulang sampai benar-benar ZERO ERROR dan seluruh pemeriksaan LULUS.
-- Satu-satunya pengecualian notifikasi berhenti adalah **limit semua Gemini API key (`exit code 42`)**: `build_voiceover.py` otomatis mengirim notif limit API ke Telegram, lalu segera hentikan tugas (jangan pernah fallback ke `edge-tts`).
+- Satu-satunya pengecualian notifikasi jeda adalah **limit semua Gemini API key (`exit code 42`)**: `build_voiceover.py` otomatis mengirim notif `[MENUNGGU API KEY BARU]` ke Telegram dan menunggu balasan key baru dari user (hingga 15 menit) agar proses langsung lanjut tanpa mengulang dari awal. Jika belum ada balasan di Telegram, **jangan batalkan atau hapus progres**: jeda dan minta user mengirim/memperbarui API key di chat agar tugas langsung dilanjutkan dari tahap Voiceover (jangan pernah fallback ke `edge-tts`).
 - Selain limit API tersebut, Telegram hanya menerima 1 laporan akhir dari `publish_all.py` setelah seluruh tahap selesai dengan sukses (0 error).
 
 1. PERSIAPAN & ATURAN
@@ -28,7 +28,7 @@ ATURAN WAJIB ZERO-ERROR & TELEGRAM:
 
 3. VOICEOVER GEMINI TTS CHARON & AUDIT TIMELINE (TANPA ELEVENLABS / TANPA EDGE-TTS)
    - Jalankan `python tools/build_voiceover.py --mode animation --project-dir out/animation/project`.
-   - ATURAN KETAT: Jangan pernah fallback ke `edge-tts`. Jika keluar exit code `42` (semua Gemini API key habis/limit), `build_voiceover.py` sudah mengirim notifikasi limit API ke Telegram; segera hentikan tugas.
+   - ATURAN KETAT: Jangan pernah fallback ke `edge-tts`. Jika semua Gemini API key limit, `build_voiceover.py` otomatis mengirim notif ke Telegram dan menunggu user membalas API key baru (`AIza...`) atau ketik `lanjut` hingga 15 menit lalu langsung menyambung proses. Jika waktu tunggu habis (`exit code 42`), jangan batalkan tugas: simpan semua progres `beats.json` dan `animation_episode.json`, minta user mengganti API key di chat, lalu lanjutkan dari tahap ini begitu user membalas.
    - Jalankan audit timeline & anti-robotic gate:
      `python ".agents/skills/kinetic-story-director/scripts/plan_and_audit.py" "out/animation/project" --auto-replan`
    - Jika audit belum lulus (misalnya B1 > 3.5 detik atau gaya kurang bervariasi), perbaiki `beats.json`, selaraskan ulang, dan jalankan lagi sampai `plan_and_audit.py` PASSED 100%.

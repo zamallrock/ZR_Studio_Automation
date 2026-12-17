@@ -20,10 +20,10 @@ Aturan pemisahan:
 
 1. **Zero-error self-healing dan kebijakan notifikasi Telegram:**
    - Jangan pernah mengirim notifikasi error teknis (dependensi, skrip, audit, render, thumbnail, QC, atau publish) ke Telegram. Cari akar masalahnya, perbaiki langsung, dan ulangi sampai benar-benar zero error.
-   - Telegram hanya dikirim dalam 2 kondisi: (a) laporan akhir sukses 0 error dari `tools/publish_all.py`, atau (b) notifikasi limit semua Gemini API key (`exit code 42`) dari `tools/build_voiceover.py`.
+   - Telegram hanya dikirim dalam 2 kondisi: (a) laporan akhir sukses 0 error dari `tools/publish_all.py`, atau (b) notifikasi `[MENUNGGU API KEY BARU]` dari `tools/build_voiceover.py` saat semua Gemini API key terkena limit.
 2. **Voiceover ketat (Gemini TTS Charon, tanpa ElevenLabs dan tanpa `edge-tts`):**
    - Jalankan `python tools/build_voiceover.py --mode <motion|animation>`.
-   - Jangan pernah fallback ke `edge-tts`. Jika semua Gemini API key terkena limit (`exit code 42`), `build_voiceover.py` mengirim notifikasi limit ke Telegram; hentikan tugas segera.
+   - Jangan pernah fallback ke `edge-tts`. Saat semua Gemini API key limit, `build_voiceover.py` mengirim notifikasi Telegram dan menunggu balasan API key baru (`AIza...`) atau perintah `lanjut` hingga 15 menit, lalu otomatis menyambung proses tanpa mengulang dari awal. Jika waktu tunggu habis (`exit code 42`), simpan progres, minta user memperbarui API key di chat, dan lanjutkan tugas begitu key tersedia.
 3. **Quality gate wajib (termasuk 0 black frames):**
    - Jalankan `python tools/quality_gate.py --mode <motion|animation>` sebelum publikasi.
    - Cek resolusi `1080x1920`, `24-60 fps`, durasi `15-59.5` detik, ukuran `<= 150 MB`, volume audio `>= -42 dB`, dan `0` black frame via FFmpeg `blackdetect`.

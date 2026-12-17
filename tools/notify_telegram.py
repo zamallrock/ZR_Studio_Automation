@@ -116,6 +116,48 @@ def send_telegram_photo(photo_path: Path, caption: str) -> bool:
     return send_telegram(caption)
 
 
+def get_latest_update_id() -> int:
+    token = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
+    if not token:
+        return 0
+    try:
+        url = f"https://api.telegram.org/bot{token}/getUpdates?limit=10"
+        with urllib.request.urlopen(url, timeout=15) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+        updates = data.get("result") or []
+        return max((int(u.get("update_id", 0)) for u in updates), default=0)
+    except Exception:
+        return 0
+
+
+def poll_telegram_messages(offset: int) -> tuple[int, list[str]]:
+    """Return (next_offset, texts) strictly from the configured TELEGRAM_CHAT_ID."""
+    token = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
+    chat_id = os.environ.get("TELEGRAM_CHAT_ID", "").strip()
+    if not token or not chat_id:
+        return offset, []
+    try:
+        url = f"https://api.telegram.org/bot{token}/getUpdates?offset={offset}&timeout=5"
+        with urllib.request.urlopen(url, timeout=15) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+        updates = data.get("result") or []
+        texts: list[str] = []
+        next_offset = offset
+        for u in updates:
+            uid = int(u.get("update_id", 0))
+            if uid >= next_offset:
+                next_offset = uid + 1
+            msg = u.get("message") or u.get("edited_message") or {}
+            sender_chat = str((msg.get("chat") or {}).get("id", "")).strip()
+            if sender_chat == chat_id:
+                txt = (msg.get("text") or "").strip()
+                if txt:
+                    texts.append(txt)
+        return next_offset, texts
+    except Exception:
+        return offset, []
+
+
 def format_report(report: dict) -> str:
     dry_run = bool(report.get("dry_run", True))
     run_tag = "DRY-RUN" if dry_run else "LIVE"

@@ -1,14 +1,20 @@
 import argparse
 import json
 import math
+import os
 import re
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
-from tools.notify_telegram import send_telegram  # noqa: E402
+from tools.notify_telegram import (  # noqa: E402
+    get_latest_update_id,
+    poll_telegram_messages,
+    send_telegram,
+)
 
 FPS = 30
 VO_SCRIPT = ROOT / ".agents" / "skills" / "zr-motion" / "scripts" / "make_voiceover.py"
@@ -268,26 +274,105 @@ def build_animation_words_json(
     return out
 
 
-def synthesize_gemini_vo(script_text: str, out_mp3: Path, mode_label: str) -> None:
+def extract_gemini_keys_from_text(text: str) -> list[str]:
+    return re.findall(r"AIza[0-9A-Za-z_-]{30,}", text or "")
+
+
+def _env_files_mtime() -> tuple[float, ...]:
+    candidates = [
+        ROOT / ".env",
+        ROOT / "api" / ".env",
+        Path.home() / ".gemini" / "config" / "voice-references" / ".env",
+    ]
+    return tuple(p.stat().st_mtime if p.is_file() else 0.0 for p in candidates)
+
+
+def synthesize_gemini_vo(
+    script_text: str,
+    out_mp3: Path,
+    mode_label: str,
+    wait_seconds: int = 900,
+) -> None:
     out_mp3.parent.mkdir(parents=True, exist_ok=True)
-    cmd = [sys.executable, str(VO_SCRIPT), script_text, str(out_mp3)]
-    proc = subprocess.run(cmd, capture_output=True, text=True)
-    if proc.stdout:
-        print(proc.stdout)
-    if proc.stderr:
-        print(proc.stderr, file=sys.stderr)
+    run_env = os.environ.copy()
 
-    # Exit code 42 means all Gemini keys hit quota: notify Telegram and stop (never fall back to edge-tts).
-    if proc.returncode == 42:
+    while True:
+        cmd = [sys.executable, str(VO_SCRIPT), script_text, str(out_mp3)]
+        proc = subprocess.run(cmd, capture_output=True, text=True, env=run_env)
+        if proc.stdout:
+            print(proc.stdout)
+        if proc.stderr:
+            print(proc.stderr, file=sys.stderr)
+
+        if proc.returncode == 0:
+            return
+
+        if proc.returncode != 42:
+            sys.exit(proc.returncode)
+
+        # Exit code 42 means all Gemini keys hit quota: notify user and wait for a new key (never fall back to edge-tts).
+        if wait_seconds <= 0:
+            send_telegram(
+                f"<b>[MENUNGGU API KEY BARU] ZR Studio Automation ({mode_label})</b>\n"
+                "Semua Gemini API key terkena limit saat membuat VO Charon.\n"
+                "Proses dijeda (tanpa fallback edge-tts). Silakan perbarui API key agar proses dilanjutkan."
+            )
+            sys.exit(42)
+
+        offset = get_latest_update_id() + 1
+        start_mtime = _env_files_mtime()
+        mins = max(1, round(wait_seconds / 60))
         send_telegram(
-            f"<b>[LIMIT API · EXIT 42] ZR Studio Automation ({mode_label})</b>\n"
+            f"<b>[MENUNGGU API KEY BARU] ZR Studio Automation ({mode_label})</b>\n"
             "Semua Gemini API key terkena limit saat membuat VO Charon.\n"
-            "Proses dihentikan (tanpa fallback edge-tts). Silakan perbarui atau tambah API key."
+            f"Proses tetap berjalan dan menunggu hingga {mins} menit (tanpa fallback edge-tts).\n\n"
+            "Balas pesan ini dengan API key Gemini baru (<code>AIza...</code>) atau ketik <b>lanjut</b> setelah kuota/key diperbarui."
         )
-        sys.exit(42)
+        print(
+            f"[VO] Menunggu API key Gemini baru lewat Telegram atau perubahan .env (maks {wait_seconds}s)...",
+            file=sys.stderr,
+            flush=True,
+        )
 
-    if proc.returncode != 0:
-        sys.exit(proc.returncode)
+        deadline = time.monotonic() + wait_seconds
+        resumed = False
+        while time.monotonic() < deadline:
+            offset, texts = poll_telegram_messages(offset)
+            for txt in texts:
+                new_keys = extract_gemini_keys_from_text(txt)
+                if new_keys:
+                    existing = [k.strip() for k in run_env.get("GEMINI_API_KEYS", "").split(",") if k.strip()]
+                    merged = new_keys + [k for k in existing if k not in new_keys]
+                    run_env["GEMINI_API_KEY"] = new_keys[0]
+                    run_env["GEMINI_API_KEYS"] = ",".join(merged)
+                    masked = f"{new_keys[0][:6]}...{new_keys[0][-4:]}"
+                    print(f"[VO] Menerima {len(new_keys)} API key baru dari Telegram ({masked}); melanjutkan sintetis VO...", file=sys.stderr, flush=True)
+                    send_telegram(f"API key baru diterima ({masked}). Melanjutkan produksi {mode_label} sekarang.")
+                    resumed = True
+                    break
+                if txt.strip().lower() in ("lanjut", "retry", "go", "ok", "sudah"):
+                    print("[VO] Menerima perintah lanjut dari Telegram; mencoba ulang VO...", file=sys.stderr, flush=True)
+                    send_telegram(f"Perintah diterima. Mencoba ulang VO Charon untuk {mode_label}...")
+                    resumed = True
+                    break
+
+            if resumed:
+                break
+
+            if _env_files_mtime() != start_mtime:
+                print("[VO] Mendeteksi pembaruan file .env lokal; mencoba ulang VO...", file=sys.stderr, flush=True)
+                resumed = True
+                break
+
+            time.sleep(8)
+
+        if not resumed:
+            print(
+                f"ERROR (EXIT 42 · {mode_label}): Batas waktu tunggu {wait_seconds}s selesai tanpa API key baru. "
+                "Menunggu instruksi user di Antigravity (tanpa fallback edge-tts).",
+                file=sys.stderr,
+            )
+            sys.exit(42)
 
 
 def main():
@@ -300,6 +385,7 @@ def main():
     parser.add_argument("--text", help="Teks naskah langsung (opsional)")
     parser.add_argument("--output", help="Path output MP3 (opsional)")
     parser.add_argument("--align-only", action="store_true", help="Hanya selaraskan timing dari audio yang sudah ada")
+    parser.add_argument("--wait-seconds", type=int, default=900, help="Durasi tunggu API key baru via Telegram saat limit (default 900s, 0 untuk nonaktif)")
     args = parser.parse_args()
 
     cfg = MODE_DEFAULTS[args.mode]
@@ -326,7 +412,7 @@ def main():
         voice_wav = project_dir / "voice.wav"
 
         if not args.align_only:
-            synthesize_gemini_vo(script_text, out_mp3, cfg["label"])
+            synthesize_gemini_vo(script_text, out_mp3, cfg["label"], wait_seconds=args.wait_seconds)
             # kinetic-story-director sfx_studio.py requires 48 kHz mono PCM16 voice.wav
             subprocess.run(
                 [
@@ -376,7 +462,7 @@ def main():
         sys.exit(1)
 
     if not args.align_only:
-        synthesize_gemini_vo(script_text, out_mp3, cfg["label"])
+        synthesize_gemini_vo(script_text, out_mp3, cfg["label"], wait_seconds=args.wait_seconds)
 
     duration = get_audio_duration(out_mp3)
     total_seconds = max(15.2, min(duration + 1.0, 58.5))
