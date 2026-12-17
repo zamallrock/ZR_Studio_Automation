@@ -43,6 +43,7 @@ export interface SceneItem {
   accent: AccentName;
   ui_title: string;
   ui_items: string[];
+  terminal_command?: string;
   metric_value?: number;
   metric_suffix?: string;
   metric_label?: string;
@@ -73,6 +74,7 @@ export interface EpisodeData {
   total_frames?: number;
   has_voiceover?: boolean;
   voiceover_file?: string;
+  cover_intro_frames?: number;
 }
 
 export type AutoVideoProps = {

@@ -15,12 +15,14 @@ import {
   CheckCircle2,
   Cpu,
   Layers,
-  Sparkles,
+  Lock,
+  ShieldCheck,
   Terminal,
   Workflow,
   Zap,
 } from "lucide-react";
 import { AtmosphereLayer } from "./AtmosphereLayer";
+import { AutoThumbnail } from "./AutoThumbnail";
 import { CameraRig, CameraTransitionStyle } from "./CameraRig";
 import { FluidCard } from "./FluidCard";
 import {
@@ -146,7 +148,9 @@ const AnimatedDiagramVisual: React.FC<{
   const { fps } = useVideoConfig();
   const items = scene.ui_items.slice(0, 3);
   const lineProgress = progressBetween(frame, 14, 34, EASE.expoOut);
-  const icons = [Bot, Workflow, Cpu];
+  const icons =
+    scene.accent === "amber" ? [Lock, ShieldCheck, Cpu] : [Bot, Workflow, Cpu];
+  const HeaderIcon = scene.accent === "amber" ? ShieldCheck : Workflow;
 
   return (
     <div style={{ width: "100%", position: "relative" }}>
@@ -170,7 +174,7 @@ const AnimatedDiagramVisual: React.FC<{
           }}
         >
           <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-            <Sparkles size={24} color={primary} />
+            <HeaderIcon size={24} color={primary} />
             <span
               style={{
                 fontFamily: "'IBM Plex Mono', monospace",
@@ -317,7 +321,7 @@ const SceneVisual: React.FC<{
       <div style={{ display: "flex", justifyContent: "center", width: "100%" }}>
         <PhoneMockup
           width={390}
-          height={640}
+          height={560}
           startFrame={6}
           tiltDirection="right"
           restingTiltDeg={-2}
@@ -325,60 +329,99 @@ const SceneVisual: React.FC<{
           secondaryColor={secondary}
           statusTime="08:57"
           tapCues={[
-            { frame: 34, xPct: 50, yPct: 48, color: PALETTE.amber },
-            { frame: 74, xPct: 50, yPct: 74, color: secondary },
+            { frame: 34, xPct: 50, yPct: 38, color: PALETTE.amber },
+            { frame: 74, xPct: 50, yPct: 86, color: secondary },
           ]}
         >
-          <div style={{ padding: "26px 20px", display: "flex", flexDirection: "column", gap: 14 }}>
-            <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-              <Zap size={20} color={PALETTE.amber} />
+          <div style={{ padding: "22px 18px", flex: 1, display: "flex", flexDirection: "column", justifyContent: "space-between", gap: 12 }}>
+            <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                <Zap size={20} color={PALETTE.amber} />
+                <span
+                  style={{
+                    fontFamily: "'IBM Plex Mono', monospace",
+                    fontSize: 16,
+                    fontWeight: 600,
+                    color: primary,
+                  }}
+                >
+                  {scene.ui_title}
+                </span>
+              </div>
+              {items.map((item, idx) => {
+                const p = spring({
+                  frame: Math.max(0, frame - (14 + idx * 8)),
+                  fps,
+                  config: SPRING.snappy,
+                });
+                return (
+                  <div
+                    key={idx}
+                    style={{
+                      padding: "14px 14px",
+                      borderRadius: 16,
+                      background: "rgba(30, 41, 59, 0.85)",
+                      border: `1px solid ${idx === 0 ? primary : "#334155"}`,
+                      display: "flex",
+                      alignItems: "flex-start",
+                      gap: 10,
+                      opacity: p,
+                      transform: `translateY(${interpolate(p, [0, 1], [16, 0])}px)`,
+                    }}
+                  >
+                    <CheckCircle2 size={20} color={idx === 1 ? secondary : primary} style={{ flexShrink: 0, marginTop: 2 }} />
+                    <span
+                      style={{
+                        fontFamily: "'Plus Jakarta Sans', sans-serif",
+                        fontSize: 19,
+                        fontWeight: 600,
+                        color: PALETTE.textMain,
+                        lineHeight: 1.28,
+                      }}
+                    >
+                      {item}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Bottom Interactive Action Pill aligned with TapCue */}
+            <div
+              style={{
+                padding: "12px 16px",
+                borderRadius: 14,
+                background: `linear-gradient(90deg, ${primary}26 0%, ${secondary}22 100%)`,
+                border: `1.5px solid ${primary}88`,
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+              }}
+            >
               <span
                 style={{
                   fontFamily: "'IBM Plex Mono', monospace",
-                  fontSize: 16,
+                  fontSize: 14,
                   fontWeight: 600,
-                  color: primary,
+                  color: PALETTE.textMain,
                 }}
               >
-                {scene.ui_title}
+                KONFIRMASI USER
+              </span>
+              <span
+                style={{
+                  padding: "4px 10px",
+                  borderRadius: 999,
+                  backgroundColor: secondary,
+                  color: "#04060D",
+                  fontFamily: "'IBM Plex Mono', monospace",
+                  fontSize: 13,
+                  fontWeight: 700,
+                }}
+              >
+                IZINKAN
               </span>
             </div>
-            {items.map((item, idx) => {
-              const p = spring({
-                frame: Math.max(0, frame - (14 + idx * 8)),
-                fps,
-                config: SPRING.snappy,
-              });
-              return (
-                <div
-                  key={idx}
-                  style={{
-                    padding: "16px 14px",
-                    borderRadius: 16,
-                    background: "rgba(30, 41, 59, 0.85)",
-                    border: `1px solid ${idx === 0 ? primary : "#334155"}`,
-                    display: "flex",
-                    alignItems: "flex-start",
-                    gap: 10,
-                    opacity: p,
-                    transform: `translateY(${interpolate(p, [0, 1], [16, 0])}px)`,
-                  }}
-                >
-                  <CheckCircle2 size={20} color={idx === 1 ? secondary : primary} style={{ flexShrink: 0, marginTop: 2 }} />
-                  <span
-                    style={{
-                      fontFamily: "'Plus Jakarta Sans', sans-serif",
-                      fontSize: 19,
-                      fontWeight: 600,
-                      color: PALETTE.textMain,
-                      lineHeight: 1.3,
-                    }}
-                  >
-                    {item}
-                  </span>
-                </div>
-              );
-            })}
           </div>
         </PhoneMockup>
       </div>
@@ -390,7 +433,7 @@ const SceneVisual: React.FC<{
       <div style={{ display: "flex", justifyContent: "center", width: "100%" }}>
         <LaptopMockup
           variant="laptop"
-          width={860}
+          width={820}
           screenHeight={460}
           startFrame={6}
           tiltDirection="left"
@@ -414,7 +457,7 @@ const SceneVisual: React.FC<{
                   color: secondary,
                 }}
               >
-                $ agent run --auto --verify
+                {scene.terminal_command || "$ agent run --auto --verify"}
               </span>
             </div>
             {items.map((item, idx) => {
@@ -595,7 +638,7 @@ const buildBuddyCues = (
   ];
 
   timedScenes.forEach(({ scene, from, dur }, idx) => {
-    const enterCueFrame = idx === 0 ? Math.min(24, Math.max(12, Math.round(dur * 0.2))) : from + 6;
+    const enterCueFrame = idx === 0 ? from + Math.min(24, Math.max(12, Math.round(dur * 0.2))) : from + 6;
     const reactFrame = from + Math.min(44, Math.max(20, Math.round(dur * 0.45)));
     const isLast = idx === timedScenes.length - 1;
 
@@ -625,7 +668,7 @@ const buildBuddyCues = (
       cues.push({
         frame: enterCueFrame,
         x: 780,
-        y: 648,
+        y: 642,
         size: 140,
         pose: "peek-behind-top",
         mood: "curious",
@@ -636,7 +679,7 @@ const buildBuddyCues = (
       cues.push({
         frame: reactFrame,
         x: 780,
-        y: 642,
+        y: 638,
         size: 144,
         pose: "peek-behind-top",
         mood: "excited",
@@ -703,12 +746,14 @@ export const AutoVideo: React.FC<AutoVideoProps> = ({ episode }) => {
   const { durationInFrames } = useVideoConfig();
   const scenes = episode.scenes && episode.scenes.length > 0 ? episode.scenes : [];
   const totalWeight = scenes.reduce((acc, s) => acc + (s.weight || 1), 0) || 1;
+  const coverIntroFrames = Math.max(0, Math.min(15, Math.round(episode.cover_intro_frames ?? 8)));
+  const contentFrames = Math.max(45, durationInFrames - coverIntroFrames);
 
-  // Compute contiguous frame ranges so there are never black gaps
-  let cursor = 0;
+  // Compute contiguous frame ranges after opening cover bumper so there are never black gaps
+  let cursor = coverIntroFrames;
   const timedScenes = scenes.map((scene, idx) => {
     const isLast = idx === scenes.length - 1;
-    const rawDur = Math.max(45, Math.round(((scene.weight || 1) / totalWeight) * durationInFrames));
+    const rawDur = Math.max(45, Math.round(((scene.weight || 1) / totalWeight) * contentFrames));
     const dur = isLast ? Math.max(45, durationInFrames - cursor) : Math.min(rawDur, durationInFrames - cursor);
     const from = cursor;
     cursor += dur;
@@ -747,18 +792,28 @@ export const AutoVideo: React.FC<AutoVideoProps> = ({ episode }) => {
         </>
       )}
 
-      {timedScenes.map(({ scene, from, dur }, idx) => (
-        <Sequence key={scene.id || idx} from={from} durationInFrames={dur}>
-          <SceneBeat
-            scene={scene}
-            sceneIndex={idx}
-            totalScenes={timedScenes.length}
-            hookBadge={episode.hook_badge || "AI TECH UPDATE"}
-            durationFrames={dur}
-            enableAudio={episode.has_voiceover !== false}
-          />
-        </Sequence>
-      ))}
+      {coverIntroFrames > 0 && (
+        <AbsoluteFill style={{ zIndex: 60 }}>
+          <Sequence from={0} durationInFrames={coverIntroFrames}>
+            <AutoThumbnail episode={episode} />
+          </Sequence>
+        </AbsoluteFill>
+      )}
+
+      <AbsoluteFill style={{ zIndex: 20 }}>
+        {timedScenes.map(({ scene, from, dur }, idx) => (
+          <Sequence key={scene.id || idx} from={from} durationInFrames={dur}>
+            <SceneBeat
+              scene={scene}
+              sceneIndex={idx}
+              totalScenes={timedScenes.length}
+              hookBadge={episode.hook_badge || "AI TECH UPDATE"}
+              durationFrames={dur}
+              enableAudio={episode.has_voiceover !== false}
+            />
+          </Sequence>
+        ))}
+      </AbsoluteFill>
 
       {/* @zamallrock Signature Word-Highlight Caption Pill (9:16 Safe-Zone bottom: 396px) */}
       <SceneCaptions

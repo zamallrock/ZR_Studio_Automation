@@ -122,7 +122,11 @@ def main():
         },
     }).encode("utf-8")
 
+    import socket as _socket
+
     succeeded = False
+    saw_network_error = False
+    saw_api_error = False
     for pass_idx in range(1, 3):
         saw_rate_limit = False
         for idx, key in enumerate(keys, start=1):
@@ -155,13 +159,28 @@ def main():
             except urllib.error.HTTPError as e:
                 body = e.read().decode("utf-8", errors="ignore")[:180].replace("\n", " ")
                 print(f"[Pass {pass_idx}] API key #{idx}/{len(keys)} HTTP {e.code}: {body}", file=sys.stderr)
+                saw_api_error = True
                 if e.code in (429, 500, 502, 503, 504):
+                    saw_rate_limit = True
+            except urllib.error.URLError as e:
+                print(f"[Pass {pass_idx}] API key #{idx}/{len(keys)} error: {e}", file=sys.stderr)
+                if isinstance(e.reason, (_socket.gaierror, OSError)) and (
+                    "name resolution" in str(e.reason).lower()
+                    or "network is unreachable" in str(e.reason).lower()
+                    or "nodename nor servname" in str(e.reason).lower()
+                ):
+                    saw_network_error = True
+                else:
+                    saw_api_error = True
                     saw_rate_limit = True
             except Exception as e:
                 print(f"[Pass {pass_idx}] API key #{idx}/{len(keys)} error: {e}", file=sys.stderr)
+                saw_api_error = True
                 saw_rate_limit = True
 
         if succeeded:
+            break
+        if saw_network_error and not saw_api_error:
             break
         if pass_idx == 1 and saw_rate_limit:
             print("Semua API key kena limit sementara di putaran 1; tunggu 22 detik lalu coba putaran 2...", file=sys.stderr)
@@ -170,6 +189,13 @@ def main():
             break
 
     if not succeeded:
+        if saw_network_error and not saw_api_error:
+            print(
+                "NETWORK_UNREACHABLE: Tidak bisa mengakses generativelanguage.googleapis.com (DNS/allowed_hosts dibatasi). "
+                "Periksa konfigurasi jaringan atau allowed_hosts VM (edge-tts fallback DINONAKTIFKAN).",
+                file=sys.stderr,
+            )
+            sys.exit(43)
         print(
             f"ALL_GEMINI_KEYS_LIMITED: Semua {len(keys)} Gemini API key di {env_path} terkena limit/gagal. "
             "Berhenti dan beri tahu user terlebih dahulu (edge-tts fallback DINONAKTIFKAN).",

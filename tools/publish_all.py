@@ -1,8 +1,11 @@
 import argparse
+import base64
 import datetime
 import json
 import os
 import re
+import shutil
+import subprocess
 import sys
 import time
 import uuid
@@ -91,6 +94,99 @@ def delete_temp_r2(key: str):
         r2_client().delete_object(Bucket=_env("R2_BUCKET_NAME"), Key=key)
     except Exception as e:
         print(f"[Publish][R2] Gagal hapus file sementara {key}: {e}", file=sys.stderr)
+
+
+def upload_temp_github_staging(file_path: Path, repo: str, ext: str = "jpg") -> tuple[str, str, str]:
+    repo_path = f"staging/{uuid.uuid4().hex}.{ext}"
+    b64 = base64.b64encode(file_path.read_bytes()).decode("ascii")
+    gh_token = _env("GH_STAGING_TOKEN")
+    payload_dict = {
+        "message": f"chore(staging): temp {ext} for IG cover",
+        "content": b64,
+    }
+
+    if gh_token:
+        resp = requests.put(
+            f"https://api.github.com/repos/{repo}/contents/{repo_path}",
+            headers={
+                "Authorization": f"Bearer {gh_token}",
+                "Accept": "application/vnd.github+json",
+                "X-GitHub-Api-Version": "2022-11-28",
+            },
+            json=payload_dict,
+            timeout=60,
+        )
+        _raise_with_body(resp, "GitHub staging PUT")
+        data = resp.json()
+    else:
+        gh_bin = shutil.which("gh")
+        if not gh_bin:
+            raise RuntimeError("GH_STAGING_TOKEN belum diset dan gh CLI tidak ditemukan.")
+        proc = subprocess.run(
+            [gh_bin, "api", "-X", "PUT", f"repos/{repo}/contents/{repo_path}", "--input", "-"],
+            input=json.dumps(payload_dict),
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
+        if proc.returncode != 0:
+            err = (proc.stderr or proc.stdout or "").strip()[:300]
+            raise RuntimeError(f"gh api PUT gagal ({proc.returncode}): {err}")
+        data = json.loads(proc.stdout)
+
+    content = data.get("content") or {}
+    sha = str(content.get("sha") or "")
+    raw_url = str(content.get("download_url") or f"https://raw.githubusercontent.com/{repo}/main/{repo_path}")
+    for _ in range(5):
+        try:
+            r = requests.get(raw_url, timeout=15)
+            if r.ok:
+                break
+        except Exception:
+            pass
+        time.sleep(1.5)
+    return repo_path, sha, raw_url
+
+
+def delete_temp_github_staging(repo: str, repo_path: str, sha: str):
+    if not repo_path or not sha:
+        return
+    gh_token = _env("GH_STAGING_TOKEN")
+    payload_dict = {
+        "message": "chore(staging): cleanup temp IG cover",
+        "sha": sha,
+    }
+    try:
+        if gh_token:
+            resp = requests.delete(
+                f"https://api.github.com/repos/{repo}/contents/{repo_path}",
+                headers={
+                    "Authorization": f"Bearer {gh_token}",
+                    "Accept": "application/vnd.github+json",
+                    "X-GitHub-Api-Version": "2022-11-28",
+                },
+                json=payload_dict,
+                timeout=30,
+            )
+            if not resp.ok:
+                print(f"[Publish][GH-Staging] Gagal hapus {repo_path}: HTTP {resp.status_code}", file=sys.stderr)
+            return
+
+        gh_bin = shutil.which("gh")
+        if not gh_bin:
+            return
+        proc = subprocess.run(
+            [gh_bin, "api", "-X", "DELETE", f"repos/{repo}/contents/{repo_path}", "--input", "-"],
+            input=json.dumps(payload_dict),
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        if proc.returncode != 0:
+            err = (proc.stderr or proc.stdout or "").strip()[:200]
+            print(f"[Publish][GH-Staging] Gagal hapus {repo_path}: {err}", file=sys.stderr)
+    except Exception as e:
+        print(f"[Publish][GH-Staging] Gagal hapus {repo_path}: {e}", file=sys.stderr)
 
 
 def build_youtube_metadata(captions: dict) -> tuple[str, str, list[str]]:
@@ -263,9 +359,12 @@ def publish_instagram(
             "upload_type": "resumable",
             "caption": caption,
             "share_to_feed": "true",
-            "thumb_offset": "1500",
             "access_token": token,
         }
+        if cover_url:
+            media_data["cover_url"] = cover_url
+        else:
+            media_data["thumb_offset"] = "100"
         r1 = requests.post(f"{base}/{ig_id}/media", data=media_data, timeout=60)
         _raise_with_body(r1, "IG create resumable media")
         r1_json = r1.json()
@@ -329,7 +428,8 @@ def publish_instagram(
         timeout=30,
     )
     perm = perm_resp.json() if perm_resp.ok else {}
-    return perm.get("permalink", f"IG Media ID: {media_id}")
+    out_url = perm.get("permalink", f"IG Media ID: {media_id}")
+    return f"{out_url} (+ cover)" if cover_url else out_url
 
 
 def publish_facebook(video_path: Path, caption: str, thumbnail_path: Path | None = None) -> str:
@@ -601,10 +701,34 @@ def main():
 
         results: dict[str, dict] = {}
         r2_keys: list[str] = []
+        gh_staging_items: list[tuple[str, str, str]] = []
         r2_url = None
         r2_thumb_url = None
+        gh_cover_url = None
+        gh_staging_repo = _env("GH_STAGING_REPO") or "zamallrock/reels-staging"
+        gh_staging_enabled = bool(
+            (_env("GH_STAGING_TOKEN") or shutil.which("gh"))
+            and gh_staging_repo.lower() not in ("", "none", "false", "0")
+        )
         tasks: dict = {}
         active_thumb = thumb_path if has_thumb else None
+
+        def _stage_ig_cover_github() -> str | None:
+            if not active_thumb or not gh_staging_enabled:
+                return None
+            try:
+                repo_path, sha, raw_url = upload_temp_github_staging(
+                    active_thumb, gh_staging_repo, ext="jpg"
+                )
+                gh_staging_items.append((gh_staging_repo, repo_path, sha))
+                return raw_url
+            except Exception as exc:
+                print(
+                    f"[Publish][Instagram] Info GitHub staging ({gh_staging_repo}) dilewati ({exc}); "
+                    "pakai thumb_offset=100...",
+                    file=sys.stderr,
+                )
+                return None
 
         try:
             if "youtube" not in selected_platforms:
@@ -644,12 +768,14 @@ def main():
                     )
                 except Exception as e:
                     print(f"[Publish][Instagram] Info R2 gagal ({e}); beralih ke resumable upload langsung...", file=sys.stderr)
+                    gh_cover_url = _stage_ig_cover_github()
                     tasks["instagram"] = lambda: publish_instagram(
-                        None, captions.get("instagram", ""), None, video_path=video_path, ig_id=ig_id
+                        None, captions.get("instagram", ""), gh_cover_url, video_path=video_path, ig_id=ig_id
                     )
             elif ig_ready:
+                gh_cover_url = _stage_ig_cover_github()
                 tasks["instagram"] = lambda: publish_instagram(
-                    None, captions.get("instagram", ""), None, video_path=video_path, ig_id=ig_id
+                    None, captions.get("instagram", ""), gh_cover_url, video_path=video_path, ig_id=ig_id
                 )
             else:
                 results["instagram"] = {"ok": True, "skipped": True, "detail": "Dilewati (credential Instagram belum diisi)"}
@@ -663,6 +789,8 @@ def main():
         finally:
             for key in r2_keys:
                 delete_temp_r2(key)
+            for repo, repo_path, sha in gh_staging_items:
+                delete_temp_github_staging(repo, repo_path, sha)
 
         any_published = any(v.get("ok") and not v.get("skipped") for v in results.values())
         if any_published:
