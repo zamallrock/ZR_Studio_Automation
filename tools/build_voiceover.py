@@ -252,7 +252,7 @@ def build_caption_lines_from_timings(
 def build_animation_words_json(
     beats: list[dict], word_timings: list[tuple[str, float, float]]
 ) -> list[dict]:
-    """Attach exact beat_id tags to word timings for kinetic-story-director plan_and_audit.py."""
+    """Attach exact beat_id tags to word timings for zr-animation plan_and_audit.py."""
     beat_ids_per_word: list[str] = []
     for b in beats:
         bid = str(b.get("id", "B1"))
@@ -381,7 +381,7 @@ def main():
     )
     parser.add_argument("--mode", choices=["motion", "animation"], default="motion", help="Jalur konten: motion atau animation")
     parser.add_argument("--episode", help="Path ke JSON episode (opsional, otomatis sesuai --mode)")
-    parser.add_argument("--project-dir", help="Folder project kinetic-story-director (khusus --mode animation)")
+    parser.add_argument("--project-dir", help="Folder project zr-animation (khusus --mode animation)")
     parser.add_argument("--text", help="Teks naskah langsung (opsional)")
     parser.add_argument("--output", help="Path output MP3 (opsional)")
     parser.add_argument("--align-only", action="store_true", help="Hanya selaraskan timing dari audio yang sudah ada")
@@ -413,7 +413,7 @@ def main():
 
         if not args.align_only:
             synthesize_gemini_vo(script_text, out_mp3, cfg["label"], wait_seconds=args.wait_seconds)
-            # kinetic-story-director sfx_studio.py requires 48 kHz mono PCM16 voice.wav
+            # zr-animation sfx_studio.py requires 48 kHz mono PCM16 voice.wav
             subprocess.run(
                 [
                     "ffmpeg", "-y", "-loglevel", "error",

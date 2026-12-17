@@ -1,98 +1,97 @@
 ---
 name: zr-animation
 description: >-
-  ZR Animation studio standard for @zamallrock 9:16 multi-style 2D animated
-  explainer videos (Canvas2D dynamic style switching, safe-zone dark pill
-  captions and glass watermark, Gemini 3.8 Flash TTS Charon without edge-tts
-  fallback, offline DSP SFX + local BGM, and AutoAnimationThumbnail character
-  hoodie ZR). Use whenever creating, scripting, voicing, rendering, or auditing
-  a ZR Animation video in content/animation/.
+  Self-contained ZR Animation studio skill for @zamallrock 9:16 multi-style 2D
+  animated explainer videos. Bundles the Canvas2D engine (2-bone IK character
+  acting, editorial motion, sketch notebook, 2.5D collage, spatial 3D), visual
+  QA scripts, safe-zone dark pill captions and glass watermark, Gemini 3.8 Flash
+  TTS Charon voiceover (no edge-tts), offline DSP SFX + local BGM, and
+  AutoAnimationThumbnail (character hoodie ZR). Use whenever creating,
+  scripting, voicing, rendering, or auditing a video in content/animation/.
 ---
 
 # ZR Animation
 
-Studio production skill for the `content/animation/` track inside `ZR_Studio_Automation`. Defines the `@zamallrock` visual, narrative, audio, thumbnail, and zero-error quality standards on top of the modular Canvas2D animation engine.
+Self-contained multi-style 2D animation studio skill for `content/animation/` inside `ZR_Studio_Automation`. All engine modules (`engine/`), assets (`assets/`), scripts (`scripts/`), starter templates (`templates/`), and reference guides (`references/`) live inside `.agents/skills/zr-animation/`.
 
-## Companion Skills (Activate Together)
+## Track Boundaries & References
 
-- `kinetic-story-director`: Canvas2D engine (`engine/`) and scripts (`init_project.py`, `plan_and_audit.py`, `sfx_studio.py`, `render_video.py`).
-- `character-acting-2d`: 2-bone IK grounded poses, anticipation/overshoot/settle, squash-and-stretch, and acting vocabulary.
-- `multi-style-motion-gfx`: multi-style transitions, kinetic typography, rough sketch, collage 2.5D, and spatial 3D camera grammar.
-- `visual-motion-critic`: visual QA checklist for `storyboard.jpg` and `motion_grid.jpg` before full render.
-- `antislop` + `antislop-copywriting`: verifiable facts, zero invented statistics, zero em dashes, natural Indonesian storytelling.
-
-## Track Boundaries (Never Cross)
-
-- Work strictly inside `content/animation/`, `out/animation/project/`, `zr_engine/public/data/animation_episode.json`, and `zr_engine/src/animation/`.
-- Never modify `content/motion/`, `zr_engine/src/motion/`, or `RobotZR` components.
-- Always pass `--mode animation` to scripts in `tools/`.
+- Work strictly inside `content/animation/`, `out/animation/project/`, `zr_engine/public/data/animation_episode.json`, and `zr_engine/src/animation/`. Never touch `content/motion/`, `zr_engine/src/motion/`, or `RobotZR`.
+- Always pair with `antislop` + `antislop-copywriting` (verifiable facts, zero fabricated stats, zero em dashes, natural Indonesian storytelling) and pass `--mode animation` to scripts in `tools/`.
+- Reference guides inside `./references/`:
+  - [viral-story-formulas.md](./references/viral-story-formulas.md): hook structures and narrative pacing
+  - [anti-robotic-laws.md](./references/anti-robotic-laws.md): physics timing and motion laws
+  - [acting-dictionary.md](./references/acting-dictionary.md): 2-bone IK pose recipes and expression swaps
+  - [multi-style-grammar.md](./references/multi-style-grammar.md) & [style-recipes.md](./references/style-recipes.md): 5-style choreography and transitions
+  - [qa-checklist.md](./references/qa-checklist.md): storyboard and motion-flipbook visual QA criteria
 
 ## Core Standards (Always Enforce)
 
 1. **Format & `@zamallrock` 9:16 Safe-Zone:**
    - Vertical `9:16` (`1080x1920`, `30 fps`).
-   - Keep all focal subjects, characters, diagrams, and callouts strictly above **`y = 1420px`** so nothing collides with the `@zamallrock` dark glass caption pill (`rgba(10, 6, 22, 0.88)`, active word `#C084FC` with `#070510` bold text at `bottom: 396px`) or watermark (`badge-zamallrock-glass.png`, `width: 180px`, `bottom: 330px`).
-2. **Script, Facts & Anti-Duplicate History:**
+   - Keep all visual focal subjects, characters, diagrams, and callouts strictly above **`y = 1420px`** so nothing overlaps the `@zamallrock` dark glass caption pill (`rgba(10, 6, 22, 0.88)`, active word `#C084FC` with `#070510` bold text at `bottom: 396px`) or watermark (`badge-zamallrock-glass.png`, `width: 180px`, `bottom: 330px`) rendered by `engine/studio.html`.
+2. **Narrative, Facts & Multi-Style Arc:**
    - Read `content/animation/history.json` first so today's topic never repeats.
-   - Choose one relatable, visually strong, verifiable topic (money psychology, marketing bias, how the brain works, digital habits, or sharp comparisons). Never fabricate numbers or fake studies.
    - Casual warm Indonesian storyteller tone ("kamu", "coba lihat", "padahal", "biar nggak", "simpan dulu"), 80 to 120 words, target duration `28-42s` (strictly `15-57.5s`).
-3. **Multi-Style Timeline & Anti-Robotic Motion:**
    - Hook beat `B1` must be `<= 3.0s` and open an immediate visual curiosity gap.
-   - Mix at least **3 distinct styles** per video from: `character-acting`, `editorial-motion`, `sketch-notebook`, `collage-25d`, `spatial-3d`.
-   - Avoid repeating the same style on consecutive beats unless changing shot scale with `allow_same_style_reason`.
-   - Every visual beat must be authored deterministically in `out/animation/project/scenes.js` importing from `/engine/core/` (`math.js`, `rig2d.js`, `styles.js`, `lighting.js`).
-4. **Voiceover (`Charon`, NO `edge-tts` Fallback) & Offline Audio Mix:**
+   - Mix at least **3 distinct styles** per video from `character-acting`, `editorial-motion`, `sketch-notebook`, `collage-25d`, and `spatial-3d`. Avoid repeating the same style on consecutive beats unless changing shot scale with `allow_same_style_reason`.
+3. **Character Acting 2D (`engine/core/rig2d.js`, `engine/core/props.js`):**
+   - Keep feet grounded on the floor plane (`stage.horizonY + offset`) via 2-bone IK; wind up before peaks (`anticipateAndGo()`), peak with squash/lean, then settle with secondary sway.
+   - Keep 3/4 silhouette depth (`yaw` in `0.2..0.7` or `-0.2..-0.7`) and asymmetric arm poses; use blink-masked expression swaps via `faceAt(localT, [...])`.
+   - Attach handheld props to solved joints (`rig.armR.end` / `rig.armL.end` or `pose.handRTarget`), and rotate `CHARACTER_LOOKS` (`editorial`, `ink-toon`, `sketch-rough`, `stick-expressive`) to avoid one-look fatigue.
+4. **Multi-Style Motion Graphics (`engine/core/styles.js`, `transitions.js`):**
+   - `editorial-motion`: `drawEditorialBackdrop()`, `drawDocumentaryStage()`, `drawAnimatedSplineChart()`, `drawHighlightedHeadline()` (1 to 4 words max).
+   - `sketch-notebook`: `drawNotebookBackdrop()`, `drawSketchNode()`, `drawRoughArrow()`, `drawRoughEllipse()` staggered sequentially with `pencil` SFX.
+   - `collage-25d`: `drawCollageBackdrop()`, `drawTornPaperCard()` with layered parallax (`camRig.applyParallax`).
+   - `spatial-3d`: `drawBox3D()` + `project3D()` depth-sorted stacks without WebGL instability.
+   - Match-cut transitions: `paper_tear` into sketch/collage, `shutter_split` into editorial, `zoom_through` into spatial-3d, `whip_pan` or `iris_wipe` into character-acting.
+5. **Voiceover (`Charon`, NO `edge-tts`) & Offline Audio Mix:**
    - Generate voiceover via `python tools/build_voiceover.py --mode animation --project-dir out/animation/project` (`gemini-3.8-flash-tts`, voice `Charon`, automatic multi-key rotation).
-   - Never fall back to `edge-tts` or ElevenLabs. When all Gemini API keys hit limit, `build_voiceover.py` sends `[MENUNGGU API KEY BARU]` to Telegram and waits up to 15 minutes for a new `AIza...` key or `lanjut` command to resume automatically. If wait times out (`exit code 42`), preserve `beats.json` and `animation_episode.json` and pause for the user's new key.
-   - Mix offline DSP SFX + local studio `zr_engine/public/audio/bgm.mp3` with `--no-yt` so cloud runs never fail on YouTube blocks.
-5. **Auto-Thumbnail (`AutoAnimationThumbnail` in `zr_engine/src/animation/`):**
+   - Never fall back to `edge-tts` or ElevenLabs. When all Gemini API keys hit limit, `build_voiceover.py` sends `[MENUNGGU API KEY BARU]` to Telegram and waits up to 15 minutes for a new `AIza...` key or `lanjut` command to resume automatically; on timeout (`exit code 42`), keep `beats.json` and `animation_episode.json` intact and pause for a new key.
+   - Mix offline DSP SFX + local `zr_engine/public/audio/bgm.mp3` (`-14 LUFS`) with `--no-yt`.
+6. **Auto-Thumbnail (`AutoAnimationThumbnail` in `zr_engine/src/animation/`):**
    - Theme: `@zamallrock` Violet (`#060714`, `#C084FC`, `#8B5CF6`, `#22D3EE`, `#FBBF24`, `#F8FAFC`).
-   - Default config in `animation_episode.json`:
-     - `variant: "character"` (2D character wearing `ZR` hoodie)
-     - `mood`: `"surprised"` | `"point"` | `"think"` | `"eureka"`
-     - `kicker`: short category label
-     - `headline`: punchy 3 to 5 words
-     - `highlight_words`: 1 to 2 focal words from `headline`
-   - Optional variants supported by `AutoAnimationThumbnail`: `"hero-frame"` (`hero_image`) and `"icon-scene"` (`icon`: `"brain" | "clock" | "rocket" | "target" | "money" | "bulb"`).
-6. **Zero-Error Self-Healing & Telegram Policy:**
-   - Never send technical error alerts (dependencies, audit, `scenes.js`, audio mix, render, thumbnail, QC, or publish) to Telegram. Fix the root cause and re-run until every gate passes with 0 errors.
-   - Telegram only receives the final success report + thumbnail photo from `tools/publish_all.py`, or the `[MENUNGGU API KEY BARU]` wait alert from `tools/build_voiceover.py`.
+   - Default config in `animation_episode.json`: `variant: "character"` (2D character wearing `ZR` hoodie), `mood` (`"surprised" | "point" | "think" | "eureka"`), `kicker`, `headline` (3 to 5 words), `highlight_words` (1 to 2 words). Optional variants: `"hero-frame"` (`hero_image`) and `"icon-scene"` (`icon`: `"brain" | "clock" | "rocket" | "target" | "money" | "bulb"`).
+7. **Zero-Error Self-Healing & Telegram Policy:**
+   - Never send technical error alerts to Telegram. Diagnose root causes, fix, and re-run until every gate passes with 0 errors.
+   - Telegram only receives the final success report + thumbnail photo from `tools/publish_all.py`, or `[MENUNGGU API KEY BARU]` from `tools/build_voiceover.py`.
 
 ## Production Workflow
 
-1. **Scaffold fresh workspace:**
+1. **Scaffold fresh 9:16 workspace:**
    ```bash
-   rm -rf out/animation/project && python ".agents/skills/kinetic-story-director/scripts/init_project.py" "out/animation/project" --template auto --ratio 9:16
+   rm -rf out/animation/project && python ".agents/skills/zr-animation/scripts/init_project.py" "out/animation/project" --template auto --ratio 9:16
    ```
-2. **Write `out/animation/project/beats.json` and `zr_engine/public/data/animation_episode.json`** (`date`, `pillar`, `topic`, `hook_badge`, `thumbnail`, `captions` for YouTube Shorts, TikTok, Instagram Reels, Facebook Reels).
-3. **Generate Gemini TTS Charon voiceover & word timestamps:**
+2. **Write `out/animation/project/beats.json` and `zr_engine/public/data/animation_episode.json`** (`date`, `pillar`, `topic`, `hook_badge`, `thumbnail`, and `captions` for YouTube Shorts, TikTok, Instagram Reels, Facebook Reels).
+3. **Synthesize Gemini 3.8 Flash TTS (`Charon`) voiceover & word timestamps:**
    ```bash
    python tools/build_voiceover.py --mode animation --project-dir out/animation/project
    ```
 4. **Lock timeline & pass anti-robotic audit (must be 100% PASSED):**
    ```bash
-   python ".agents/skills/kinetic-story-director/scripts/plan_and_audit.py" "out/animation/project" --auto-replan
+   python ".agents/skills/zr-animation/scripts/plan_and_audit.py" "out/animation/project" --auto-replan
    ```
-5. **Author `out/animation/project/scenes.js` and mix offline audio:**
+5. **Author deterministic `out/animation/project/scenes.js` and mix offline audio:**
    ```bash
-   python ".agents/skills/kinetic-story-director/scripts/sfx_studio.py" "out/animation/project" --no-yt
+   python ".agents/skills/zr-animation/scripts/sfx_studio.py" "out/animation/project" --no-yt
    ```
-6. **Inspect QA stills & motion grid before full render:**
+6. **Two-Gate Visual QA before full render (inspect real images via `read_file`):**
    ```bash
-   python ".agents/skills/kinetic-story-director/scripts/render_video.py" "out/animation/project" --mode stills
-   python ".agents/skills/kinetic-story-director/scripts/render_video.py" "out/animation/project" --mode motion-grid
+   python ".agents/skills/zr-animation/scripts/render_video.py" "out/animation/project" --mode stills
+   python ".agents/skills/zr-animation/scripts/render_video.py" "out/animation/project" --mode motion-grid
    ```
-   Inspect `out/animation/project/out/storyboard.jpg` and `motion_grid.jpg`. Fix any overlap, clipped text, safe-zone intrusion (`y >= 1420px`), or JS issue before full render.
-7. **Render MP4, Auto-Thumbnail, Quality Gate & Publish:**
+   Inspect `out/animation/project/out/storyboard.jpg` (plus shots in `out/board/`) and `out/animation/project/out/motion_grid.jpg` against [references/qa-checklist.md](./references/qa-checklist.md). Verify readability, grounded feet/shadows, safe-zone clearance (`y < 1420px`), and zero JS errors before continuing.
+7. **Full MP4 render, Auto-Thumbnail, Quality Gate & Publish:**
    ```bash
-   python ".agents/skills/kinetic-story-director/scripts/render_video.py" "out/animation/project" --mode render --output-name final
+   python ".agents/skills/zr-animation/scripts/render_video.py" "out/animation/project" --mode render --output-name final
    cp out/animation/project/out/final.mp4 out/animation/final.mp4
    ```
-   Write `{"episode": <animation_episode.json>}` to `out/animation/remotion_props.json`, then from `zr_engine/`:
+   Verify `out/animation/project/out/render_qa.json` (`"passed": true`, `"freezes": []`, `"blacks": []`, `"has_audio": true`).
+   Save `{"episode": <animation_episode.json>}` to `out/animation/remotion_props.json`, then from `zr_engine/`:
    ```bash
    npx remotion still AutoAnimationThumbnail ../out/animation/thumbnail.jpg --image-format=jpeg --jpeg-quality=92 --props=../out/animation/remotion_props.json
    ```
-   Verify `out/animation/thumbnail.jpg`, then run:
+   Inspect `out/animation/thumbnail.jpg`, then run:
    ```bash
    python tools/quality_gate.py --mode animation
    python tools/publish_all.py --mode animation
