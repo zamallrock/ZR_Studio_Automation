@@ -9,7 +9,7 @@ description: >-
 
 # Kinetic Story Director (ZR Studio Automation)
 
-Orchestrate a multi-style Canvas2D animation pipeline (`engine/`) + FFmpeg + **Gemini 2.5 Flash Preview TTS (`Charon`)** multi-key voiceover for `@zamallrock` vertical 9:16 videos (`1080x1920`, `30 fps`). Never lock a full video into one static style or linear keyframe loops.
+Orchestrate a multi-style Canvas2D animation pipeline (`engine/`) + FFmpeg + **Gemini 3.8 Flash TTS (`Charon`)** multi-key voiceover for `@zamallrock` vertical 9:16 videos (`1080x1920`, `30 fps`). Never lock a full video into one static style or linear keyframe loops.
 
 ## Companion Skills (Activate Together)
 

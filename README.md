@@ -49,7 +49,7 @@ ZR_Studio_Automation/
 │       ├── motion/                  # Kode Motion Tech/AI + Robot ZR
 │       └── animation/               # AutoAnimationThumbnail (3 varian gaya)
 ├── tools/
-│   ├── build_voiceover.py           # Gemini 2.5 Flash TTS Charon (NO edge-tts) untuk --mode motion|animation
+│   ├── build_voiceover.py           # Gemini 3.8 Flash TTS Charon (NO edge-tts) untuk --mode motion|animation
 │   ├── quality_gate.py              # Validasi 1080x1920, durasi, audio, & 0 black frames
 │   ├── publish_all.py               # Upload 4 platform + thumbnail + update history + Telegram
 │   └── notify_telegram.py           # Pengirim laporan teks & foto thumbnail ke Telegram

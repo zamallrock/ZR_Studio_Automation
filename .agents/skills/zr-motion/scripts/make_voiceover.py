@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """
-Generate natural Indonesian creator voiceover calibrated to default_tone_reference.mp3.
-Engine: Gemini 2.5 Flash Preview TTS ONLY with automatic Multi-API Key Rotation & Fallback.
-Policy: NEVER fall back to edge-tts. If all keys hit limit/fail, exit 42 so agent stops and notifies user.
+Generate natural Indonesian creator voiceover for ZR Studio Automation.
+Engine: Gemini 3.8 Flash TTS (gemini-3.8-flash-tts, Charon) ONLY with Multi-API Key Rotation.
+Policy: NEVER fall back to edge-tts. If all keys hit limit/fail, exit 42.
 Usage: python make_voiceover.py "<script text>" "<output.mp3>" [voice="Charon"]
 """
 import base64
@@ -107,18 +107,11 @@ def main():
     if out_dir:
         os.makedirs(out_dir, exist_ok=True)
     raw_wav = os.path.splitext(out_mp3)[0] + ".raw.wav"
+    model = (env_vars.get("VO_MODEL") or os.environ.get("VO_MODEL") or "gemini-3.8-flash-tts").strip()
 
-    prompt = (
-        "Speak the following Indonesian script in a relaxed, warm, confident, conversational young Indonesian male creator tone — "
-        "exactly like casually explaining a cool tech or science tip to a close friend on TikTok/Reels. "
-        "Use natural everyday Indonesian pronunciation, smooth lively pacing (~3 words/sec), short rhythmic pauses (0.3-0.5s), "
-        "warm grounded baritone voice, friendly slight lift on hooks and list numbers, and natural warmth — NEVER stiff, robotic, or like a formal TV newsreader. "
-        "Read ONLY the script below verbatim without adding extra words:\n\n"
-        f"{text}"
-    )
-
+    # Gemini 3.8 TTS speaks contents verbatim; send pure script text without English wrapper text.
     payload = json.dumps({
-        "contents": [{"role": "user", "parts": [{"text": prompt}]}],
+        "contents": [{"role": "user", "parts": [{"text": text.strip()}]}],
         "generationConfig": {
             "responseModalities": ["AUDIO"],
             "speechConfig": {
@@ -133,7 +126,7 @@ def main():
     for pass_idx in range(1, 3):
         saw_rate_limit = False
         for idx, key in enumerate(keys, start=1):
-            url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-tts:generateContent?key={key}"
+            url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={key}"
             req = urllib.request.Request(
                 url,
                 data=payload,
@@ -145,13 +138,18 @@ def main():
                     data = json.loads(resp.read().decode("utf-8"))
                 parts = data["candidates"][0]["content"]["parts"]
                 inline = next(p["inlineData"] for p in parts if "inlineData" in p)
-                pcm = base64.b64decode(inline["data"])
-                with wave.open(raw_wav, "wb") as wf:
-                    wf.setnchannels(1)
-                    wf.setsampwidth(2)
-                    wf.setframerate(24000)
-                    wf.writeframes(pcm)
-                print(f"Gemini TTS ({voice}) succeeded with API key #{idx}/{len(keys)} ({len(pcm)} bytes PCM)")
+                mime = (inline.get("mimeType") or "").lower()
+                audio_bytes = base64.b64decode(inline["data"])
+                if "wav" in mime:
+                    with open(raw_wav, "wb") as wf_raw:
+                        wf_raw.write(audio_bytes)
+                else:
+                    with wave.open(raw_wav, "wb") as wf:
+                        wf.setnchannels(1)
+                        wf.setsampwidth(2)
+                        wf.setframerate(24000)
+                        wf.writeframes(audio_bytes)
+                print(f"Gemini TTS ({model} / {voice}) succeeded with API key #{idx}/{len(keys)} ({len(audio_bytes)} bytes)")
                 succeeded = True
                 break
             except urllib.error.HTTPError as e:
@@ -191,7 +189,7 @@ def main():
         print(f"FFmpeg mastering error: {proc.stderr[-400:]}", file=sys.stderr)
         sys.exit(proc.returncode)
 
-    print(f"Voiceover saved (Gemini TTS {voice}): {out_mp3}")
+    print(f"Voiceover saved ({model} / {voice}): {out_mp3}")
 
 
 if __name__ == "__main__":
