@@ -194,30 +194,108 @@ def publish_youtube(
     return url
 
 
-def publish_instagram(public_url: str, caption: str, cover_url: str | None = None) -> str:
-    if not public_url:
-        raise RuntimeError("Public R2 video URL kosong; tidak bisa upload ke Instagram Reels.")
-    token = _env("META_ACCESS_TOKEN")
+def resolve_ig_business_account_id(token: str) -> str:
     ig_id = _env("IG_BUSINESS_ACCOUNT_ID")
+    if ig_id:
+        return ig_id
+    if not token:
+        return ""
+    base = "https://graph.facebook.com/v21.0"
+    try:
+        r = requests.get(
+            f"{base}/me/assigned_instagram_accounts",
+            params={"fields": "id,username", "access_token": token},
+            timeout=15,
+        )
+        if r.ok:
+            rows = r.json().get("data") or []
+            if rows and rows[0].get("id"):
+                return str(rows[0]["id"])
+    except Exception:
+        pass
+    try:
+        r = requests.get(
+            f"{base}/me/accounts",
+            params={"fields": "id,name,instagram_business_account{id,username}", "access_token": token},
+            timeout=15,
+        )
+        if r.ok:
+            for page in r.json().get("data") or []:
+                ig_obj = page.get("instagram_business_account") or {}
+                if ig_obj.get("id"):
+                    return str(ig_obj["id"])
+    except Exception:
+        pass
+    return ""
+
+
+def publish_instagram(
+    public_url: str | None,
+    caption: str,
+    cover_url: str | None = None,
+    video_path: Path | None = None,
+    ig_id: str | None = None,
+) -> str:
+    token = _env("META_ACCESS_TOKEN")
+    ig_id = (ig_id or resolve_ig_business_account_id(token)).strip()
+    if not ig_id:
+        raise RuntimeError("IG_BUSINESS_ACCOUNT_ID tidak ditemukan (isi env atau assign akun IG ke System User).")
     base = "https://graph.facebook.com/v21.0"
 
-    media_data = {
-        "media_type": "REELS",
-        "video_url": public_url,
-        "caption": caption,
-        "share_to_feed": "true",
-        "access_token": token,
-    }
-    if cover_url:
-        media_data["cover_url"] = cover_url
+    if public_url:
+        media_data = {
+            "media_type": "REELS",
+            "video_url": public_url,
+            "caption": caption,
+            "share_to_feed": "true",
+            "access_token": token,
+        }
+        if cover_url:
+            media_data["cover_url"] = cover_url
+        r1 = requests.post(f"{base}/{ig_id}/media", data=media_data, timeout=60)
+        _raise_with_body(r1, "IG create media")
+        creation_id = r1.json()["id"]
+    else:
+        if not video_path or not video_path.is_file():
+            raise RuntimeError("File video lokal dan public R2 URL kosong; tidak bisa upload ke Instagram Reels.")
+        media_data = {
+            "media_type": "REELS",
+            "upload_type": "resumable",
+            "caption": caption,
+            "share_to_feed": "true",
+            "thumb_offset": "1500",
+            "access_token": token,
+        }
+        r1 = requests.post(f"{base}/{ig_id}/media", data=media_data, timeout=60)
+        _raise_with_body(r1, "IG create resumable media")
+        r1_json = r1.json()
+        creation_id = r1_json["id"]
+        upload_uri = r1_json.get("uri") or f"https://rupload.facebook.com/ig-api-upload/v21.0/{creation_id}"
 
-    r1 = requests.post(f"{base}/{ig_id}/media", data=media_data, timeout=60)
-    _raise_with_body(r1, "IG create media")
-    creation_id = r1.json()["id"]
+        file_size = video_path.stat().st_size
+        with open(video_path, "rb") as f:
+            ru = requests.post(
+                upload_uri,
+                headers={
+                    "Authorization": f"OAuth {token}",
+                    "offset": "0",
+                    "file_size": str(file_size),
+                    "Content-Type": "application/octet-stream",
+                },
+                data=f,
+                timeout=300,
+            )
+        _raise_with_body(ru, "IG resumable binary upload")
+        try:
+            ru_json = ru.json()
+        except Exception:
+            ru_json = {}
+        if isinstance(ru_json, dict) and (ru_json.get("debug_info") or ru_json.get("success") is False):
+            raise RuntimeError(f"IG resumable upload ditolak Meta: {ru_json}")
 
     code = None
     st: dict = {}
-    for _ in range(30):
+    for _ in range(40):
         st_resp = requests.get(
             f"{base}/{creation_id}",
             params={"fields": "status_code,status", "access_token": token},
@@ -226,14 +304,17 @@ def publish_instagram(public_url: str, caption: str, cover_url: str | None = Non
         _raise_with_body(st_resp, "IG status poll")
         st = st_resp.json()
         code = st.get("status_code")
-        if code == "FINISHED":
+        if code in ("FINISHED", "PUBLISHED"):
             break
         if code in ("ERROR", "EXPIRED"):
             raise RuntimeError(f"IG processing error: {st}")
         time.sleep(5)
 
-    if code != "FINISHED":
-        raise RuntimeError(f"IG processing timeout setelah 150s (status terakhir={code}): {st}")
+    if code not in ("FINISHED", "PUBLISHED"):
+        raise RuntimeError(f"IG processing timeout setelah 200s (status terakhir={code}): {st}")
+
+    if code == "PUBLISHED":
+        return f"IG Container Published (ID: {creation_id})"
 
     r2 = requests.post(
         f"{base}/{ig_id}/media_publish",
@@ -414,17 +495,37 @@ def append_history(history_path: Path, mode: str, episode: dict, qc: dict, publi
         else {"episodes": []}
     )
     wib = datetime.timezone(datetime.timedelta(hours=7))
-    entry = {
-        "date": episode.get("date") or datetime.datetime.now(wib).strftime("%Y-%m-%d"),
-        "timestamp_wib": datetime.datetime.now(wib).isoformat(),
-        "mode": mode,
-        "topic": episode.get("topic", "-"),
-        "duration_sec": qc.get("duration_sec"),
-        "publish": publish,
-    }
-    if episode.get("pillar"):
-        entry["pillar"] = episode["pillar"]
-    data["episodes"].append(entry)
+    ep_date = episode.get("date") or datetime.datetime.now(wib).strftime("%Y-%m-%d")
+    ep_topic = episode.get("topic", "-")
+    now_iso = datetime.datetime.now(wib).isoformat()
+
+    existing = None
+    for item in reversed(data.get("episodes", [])):
+        if item.get("mode") == mode and item.get("date") == ep_date and item.get("topic") == ep_topic:
+            existing = item
+            break
+
+    if existing is not None:
+        merged_pub = dict(existing.get("publish") or {})
+        for plat, st in publish.items():
+            if not st.get("skipped") or plat not in merged_pub:
+                merged_pub[plat] = st
+        existing["publish"] = merged_pub
+        existing["timestamp_wib"] = now_iso
+        if qc.get("duration_sec") is not None:
+            existing["duration_sec"] = qc.get("duration_sec")
+    else:
+        entry = {
+            "date": ep_date,
+            "timestamp_wib": now_iso,
+            "mode": mode,
+            "topic": ep_topic,
+            "duration_sec": qc.get("duration_sec"),
+            "publish": publish,
+        }
+        if episode.get("pillar"):
+            entry["pillar"] = episode["pillar"]
+        data["episodes"].append(entry)
     history_path.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
 
 
@@ -437,8 +538,20 @@ def main():
     parser.add_argument("--thumbnail", help="Path ke thumbnail JPEG (default out/<mode>/thumbnail.jpg)")
     parser.add_argument("--episode", help="Path ke JSON episode (default sesuai --mode)")
     parser.add_argument("--history", help="Path ke history.json (default content/<mode>/history.json)")
+    parser.add_argument(
+        "--platforms",
+        help="Opsional: daftar platform dipisah koma (youtube,instagram,facebook,tiktok). Default semua platform.",
+    )
     parser.add_argument("--no-notify", action="store_true", help="Jangan kirim laporan Telegram otomatis")
     args = parser.parse_args()
+
+    valid_platforms = {"youtube", "instagram", "facebook", "tiktok"}
+    selected_platforms = valid_platforms
+    if args.platforms:
+        selected_platforms = {p.strip().lower() for p in args.platforms.split(",") if p.strip()}
+        unknown = selected_platforms - valid_platforms
+        if unknown or not selected_platforms:
+            raise ValueError(f"Platform tidak valid pada --platforms: {sorted(unknown)}")
 
     cfg = MODE_DEFAULTS[args.mode]
     video_path = Path(args.video) if args.video else cfg["video"]
@@ -462,21 +575,26 @@ def main():
             "facebook": {"ok": True, "detail": f"DRY_RUN_OK{suffix}"},
             "tiktok": {"ok": True, "detail": "DRY_RUN_OK"},
         }
+        for plat in list(results.keys()):
+            if plat not in selected_platforms:
+                results[plat] = {"ok": True, "skipped": True, "detail": "Dilewati (tidak dipilih di --platforms)"}
     else:
         if not video_path.is_file():
             raise RuntimeError(f"File video tidak ditemukan: {video_path}")
 
-        yt_ready = _has_all("YOUTUBE_CLIENT_ID", "YOUTUBE_CLIENT_SECRET", "YOUTUBE_REFRESH_TOKEN")
-        fb_ready = _has_all("META_ACCESS_TOKEN", "FB_PAGE_ID")
-        ig_ready = _has_all(
-            "META_ACCESS_TOKEN",
-            "IG_BUSINESS_ACCOUNT_ID",
+        meta_token = _env("META_ACCESS_TOKEN")
+        ig_id = resolve_ig_business_account_id(meta_token) if "instagram" in selected_platforms else ""
+        r2_ready = _has_all(
             "R2_ACCOUNT_ID",
             "R2_ACCESS_KEY_ID",
             "R2_SECRET_ACCESS_KEY",
             "R2_BUCKET_NAME",
             "R2_PUBLIC_BASE_URL",
         )
+
+        yt_ready = _has_all("YOUTUBE_CLIENT_ID", "YOUTUBE_CLIENT_SECRET", "YOUTUBE_REFRESH_TOKEN")
+        fb_ready = _has_all("META_ACCESS_TOKEN", "FB_PAGE_ID")
+        ig_ready = bool(meta_token and ig_id)
         tt_ready = bool(_env("TIKTOK_ACCESS_TOKEN")) or _has_all(
             "TIKTOK_REFRESH_TOKEN", "TIKTOK_CLIENT_KEY", "TIKTOK_CLIENT_SECRET"
         )
@@ -489,35 +607,52 @@ def main():
         active_thumb = thumb_path if has_thumb else None
 
         try:
-            if yt_ready:
+            if "youtube" not in selected_platforms:
+                results["youtube"] = {"ok": True, "skipped": True, "detail": "Dilewati (tidak dipilih di --platforms)"}
+            elif yt_ready:
                 tasks["youtube"] = lambda: publish_youtube(
                     video_path, captions, active_thumb, cfg["yt_category_id"]
                 )
             else:
                 results["youtube"] = {"ok": True, "skipped": True, "detail": "Dilewati (credential YouTube belum diisi)"}
 
-            if fb_ready:
+            if "facebook" not in selected_platforms:
+                results["facebook"] = {"ok": True, "skipped": True, "detail": "Dilewati (tidak dipilih di --platforms)"}
+            elif fb_ready:
                 tasks["facebook"] = lambda: publish_facebook(video_path, captions.get("facebook", ""), active_thumb)
             else:
                 results["facebook"] = {"ok": True, "skipped": True, "detail": "Dilewati (credential Facebook belum diisi)"}
 
-            if tt_ready:
+            if "tiktok" not in selected_platforms:
+                results["tiktok"] = {"ok": True, "skipped": True, "detail": "Dilewati (tidak dipilih di --platforms)"}
+            elif tt_ready:
                 tasks["tiktok"] = lambda: publish_tiktok(video_path, captions.get("tiktok", ""))
             else:
                 results["tiktok"] = {"ok": True, "skipped": True, "detail": "Dilewati (credential TikTok belum diisi)"}
 
-            if ig_ready:
+            if "instagram" not in selected_platforms:
+                results["instagram"] = {"ok": True, "skipped": True, "detail": "Dilewati (tidak dipilih di --platforms)"}
+            elif ig_ready and r2_ready:
                 try:
                     v_key, r2_url = upload_temp_r2(video_path, ext="mp4", content_type="video/mp4")
                     r2_keys.append(v_key)
                     if active_thumb:
                         t_key, r2_thumb_url = upload_temp_r2(active_thumb, ext="jpg", content_type="image/jpeg")
                         r2_keys.append(t_key)
-                    tasks["instagram"] = lambda: publish_instagram(r2_url, captions.get("instagram", ""), r2_thumb_url)
+                    tasks["instagram"] = lambda: publish_instagram(
+                        r2_url, captions.get("instagram", ""), r2_thumb_url, video_path=video_path, ig_id=ig_id
+                    )
                 except Exception as e:
-                    results["instagram"] = {"ok": False, "detail": f"Gagal upload R2: {e}"}
+                    print(f"[Publish][Instagram] Info R2 gagal ({e}); beralih ke resumable upload langsung...", file=sys.stderr)
+                    tasks["instagram"] = lambda: publish_instagram(
+                        None, captions.get("instagram", ""), None, video_path=video_path, ig_id=ig_id
+                    )
+            elif ig_ready:
+                tasks["instagram"] = lambda: publish_instagram(
+                    None, captions.get("instagram", ""), None, video_path=video_path, ig_id=ig_id
+                )
             else:
-                results["instagram"] = {"ok": True, "skipped": True, "detail": "Dilewati (credential Instagram/R2 belum diisi)"}
+                results["instagram"] = {"ok": True, "skipped": True, "detail": "Dilewati (credential Instagram belum diisi)"}
 
             for platform, fn in tasks.items():
                 try:
