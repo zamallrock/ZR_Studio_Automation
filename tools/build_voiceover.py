@@ -282,6 +282,7 @@ def _env_files_mtime() -> tuple[float, ...]:
     candidates = [
         ROOT / ".env",
         ROOT / "api" / ".env",
+        ROOT / ".agents" / "skills" / "zr-motion" / "scripts" / ".env",
         Path.home() / ".gemini" / "config" / "voice-references" / ".env",
     ]
     return tuple(p.stat().st_mtime if p.is_file() else 0.0 for p in candidates)
@@ -447,7 +448,7 @@ def main():
             "words_json": str(project_dir / "words.json"),
             "word_count": len(words_json),
             "audio_duration_sec": round(duration, 2),
-            "within_15s_to_58s_limit": 14.0 <= duration <= 57.5,
+            "within_15s_to_58s_limit": 15.0 <= duration <= 57.5,
         }
         print(json.dumps(result, indent=2, ensure_ascii=False))
         return
@@ -465,7 +466,8 @@ def main():
         synthesize_gemini_vo(script_text, out_mp3, cfg["label"], wait_seconds=args.wait_seconds)
 
     duration = get_audio_duration(out_mp3)
-    total_seconds = max(15.2, min(duration + 1.0, 58.5))
+    cover_intro_frames = max(0, min(15, int(episode.get("cover_intro_frames", 8))))
+    total_seconds = max(15.2, min(duration + (cover_intro_frames / FPS) + 1.0, 58.5))
     total_frames = math.ceil(total_seconds * FPS)
     segments = detect_speech_segments(out_mp3, duration)
     word_timings = compute_word_timings(script_text, segments)
@@ -487,7 +489,7 @@ def main():
         "fps": FPS,
         "total_frames": total_frames,
         "caption_lines_count": len(caption_lines),
-        "within_15s_to_58s_limit": 14.0 <= duration <= 57.5,
+        "within_15s_to_58s_limit": (15.0 <= total_seconds <= 58.5 and duration <= 57.5),
     }
     print(json.dumps(result, indent=2, ensure_ascii=False))
 

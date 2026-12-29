@@ -492,8 +492,46 @@ def publish_facebook(video_path: Path, caption: str, thumbnail_path: Path | None
     return url
 
 
+def _tiktok_refresh_token_path() -> Path:
+    return ROOT / "out" / ".tiktok_refresh_token"
+
+
+def _save_tiktok_refresh_token(token: str) -> None:
+    target = _tiktok_refresh_token_path()
+    target.parent.mkdir(parents=True, exist_ok=True)
+    tmp = target.parent / f"{target.name}.tmp.{os.getpid()}"
+    fd = os.open(str(tmp), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(token.strip() + "\n")
+            f.flush()
+            os.fsync(f.fileno())
+        os.chmod(str(tmp), 0o600)
+        os.replace(str(tmp), str(target))
+    except Exception:
+        try:
+            tmp.unlink(missing_ok=True)
+        except Exception:
+            pass
+        raise
+
+
+def _load_tiktok_refresh_token() -> str:
+    env_tok = _env("TIKTOK_REFRESH_TOKEN")
+    state_file = _tiktok_refresh_token_path()
+    if state_file.is_file():
+        try:
+            saved = state_file.read_text(encoding="utf-8").strip()
+            if saved:
+                return saved
+        except Exception:
+            pass
+    return env_tok
+
+
 def get_tiktok_access_token() -> str:
-    if _has_all("TIKTOK_REFRESH_TOKEN", "TIKTOK_CLIENT_KEY", "TIKTOK_CLIENT_SECRET"):
+    refresh_token = _load_tiktok_refresh_token()
+    if refresh_token and _has_all("TIKTOK_CLIENT_KEY", "TIKTOK_CLIENT_SECRET"):
         resp = requests.post(
             "https://open.tiktokapis.com/v2/oauth/token/",
             headers={"Content-Type": "application/x-www-form-urlencoded"},
@@ -501,7 +539,7 @@ def get_tiktok_access_token() -> str:
                 "client_key": _env("TIKTOK_CLIENT_KEY"),
                 "client_secret": _env("TIKTOK_CLIENT_SECRET"),
                 "grant_type": "refresh_token",
-                "refresh_token": _env("TIKTOK_REFRESH_TOKEN"),
+                "refresh_token": refresh_token,
             },
             timeout=30,
         )
@@ -511,12 +549,20 @@ def get_tiktok_access_token() -> str:
         if not access_token:
             raise RuntimeError(f"TikTok refresh response tanpa access_token: {tok_json}")
         new_refresh = (tok_json.get("refresh_token") or "").strip()
-        if new_refresh and new_refresh != _env("TIKTOK_REFRESH_TOKEN"):
-            print(
-                "[Publish][TikTok] INFO: TikTok merotasi refresh_token baru; "
-                "perbarui secret TIKTOK_REFRESH_TOKEN bila token lama berhenti berlaku.",
-                file=sys.stderr,
-            )
+        if new_refresh and new_refresh != refresh_token:
+            try:
+                _save_tiktok_refresh_token(new_refresh)
+                print(
+                    "[Publish][TikTok] INFO: TikTok merotasi refresh_token baru; "
+                    "tersimpan atomik ke out/.tiktok_refresh_token (0600). "
+                    "Perbarui secret TIKTOK_REFRESH_TOKEN untuk runner baru.",
+                    file=sys.stderr,
+                )
+            except Exception as exc:
+                print(
+                    f"[Publish][TikTok] WARN: gagal menyimpan refresh_token baru ke file lokal ({type(exc).__name__}).",
+                    file=sys.stderr,
+                )
         return access_token
 
     token = _env("TIKTOK_ACCESS_TOKEN")
@@ -525,10 +571,26 @@ def get_tiktok_access_token() -> str:
     return token
 
 
+def _plan_tiktok_chunks(total_size: int) -> list[tuple[int, int]]:
+    max_single = 64 * 1024 * 1024
+    if total_size <= max_single:
+        return [(0, total_size - 1)]
+    base_chunk = 32 * 1024 * 1024
+    count = total_size // base_chunk
+    chunks: list[tuple[int, int]] = []
+    for i in range(count):
+        start = i * base_chunk
+        end = (total_size - 1) if i == count - 1 else (start + base_chunk - 1)
+        chunks.append((start, end))
+    return chunks
+
+
 def publish_tiktok(video_path: Path, caption: str) -> str:
     token = get_tiktok_access_token()
     mode = (_env("TIKTOK_PUBLISH_MODE") or "inbox").lower()
     size = video_path.stat().st_size
+    chunks = _plan_tiktok_chunks(size)
+    chunk_size = size if len(chunks) == 1 else (32 * 1024 * 1024)
 
     endpoint = (
         "https://open.tiktokapis.com/v2/post/publish/video/init/"
@@ -539,8 +601,8 @@ def publish_tiktok(video_path: Path, caption: str) -> str:
         "source_info": {
             "source": "FILE_UPLOAD",
             "video_size": size,
-            "chunk_size": size,
-            "total_chunk_count": 1,
+            "chunk_size": chunk_size,
+            "total_chunk_count": len(chunks),
         }
     }
     if mode == "direct":
@@ -572,17 +634,21 @@ def publish_tiktok(video_path: Path, caption: str) -> str:
     publish_id = data.get("publish_id", "-")
 
     with open(video_path, "rb") as f:
-        put_r = requests.put(
-            upload_url,
-            headers={
-                "Content-Type": "video/mp4",
-                "Content-Length": str(size),
-                "Content-Range": f"bytes 0-{size - 1}/{size}",
-            },
-            data=f,
-            timeout=180,
-        )
-    _raise_with_body(put_r, "TikTok file upload")
+        for idx, (start, end) in enumerate(chunks, start=1):
+            chunk_len = end - start + 1
+            f.seek(start)
+            chunk_data = f.read(chunk_len)
+            put_r = requests.put(
+                upload_url,
+                headers={
+                    "Content-Type": "video/mp4",
+                    "Content-Length": str(chunk_len),
+                    "Content-Range": f"bytes {start}-{end}/{size}",
+                },
+                data=chunk_data,
+                timeout=180,
+            )
+            _raise_with_body(put_r, f"TikTok file upload chunk {idx}/{len(chunks)}")
     label = "Direct Published" if mode == "direct" else "Terkirim ke Inbox/Draft TikTok"
     return f"{label} (ID: {publish_id})"
 
@@ -626,7 +692,19 @@ def append_history(history_path: Path, mode: str, episode: dict, qc: dict, publi
         if episode.get("pillar"):
             entry["pillar"] = episode["pillar"]
         data["episodes"].append(entry)
-    history_path.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
+    tmp_path = history_path.parent / f"{history_path.name}.tmp.{os.getpid()}"
+    try:
+        with open(tmp_path, "w", encoding="utf-8") as f:
+            f.write(json.dumps(data, indent=2, ensure_ascii=False))
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp_path, history_path)
+    except Exception:
+        try:
+            tmp_path.unlink(missing_ok=True)
+        except Exception:
+            pass
+        raise
 
 
 def main():
@@ -705,7 +783,7 @@ def main():
         r2_url = None
         r2_thumb_url = None
         gh_cover_url = None
-        gh_staging_repo = _env("GH_STAGING_REPO") or "zamallrock/reels-staging"
+        gh_staging_repo = _env("GH_STAGING_REPO") or "zamallrock/zr-reels-staging"
         gh_staging_enabled = bool(
             (_env("GH_STAGING_TOKEN") or shutil.which("gh"))
             and gh_staging_repo.lower() not in ("", "none", "false", "0")

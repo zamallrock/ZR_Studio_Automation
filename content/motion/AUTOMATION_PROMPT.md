@@ -22,7 +22,7 @@ ATURAN WAJIB ZERO-ERROR & TELEGRAM:
 2. RISET TOPIK AI TERBARU & NASKAH (ANTI-DUPLIKAT)
    - Cari 1 topik terbaru dan faktual seputar AI, AI Agent, agent skill, plugin AI, MCP, atau perkembangan teknologi AI yang belum pernah dibahas di `content/motion/history.json`.
    - Tulis naskah narasi Bahasa Indonesia santai bergaya kreator ("kamu", "bikin", "pakai", "biar nggak"), kalimat pendek 6-14 kata, total 100-135 kata (target durasi ideal 35-48 detik, wajib di bawah 58 detik). Jangan mengarang angka atau statistik tanpa sumber nyata.
-   - Simpan data lengkap ke `zr_engine/public/data/motion_episode.json` berisi `date`, `topic`, `hook_badge`, `voiceover_script`, 5 `scenes`, `thumbnail` (`kicker`, `headline` singkat 3-5 kata, `highlight_words`, `robot_mood` pilih dari `"starry"` | `"wink"` | `"giggle"` | `"curious"` | `"mindblown"` | `"happy"`), serta `captions` (`youtube_title` maks 98 karakter termasuk 3-4 hashtag seperti `#Shorts #AI`, `youtube_description`, `youtube_tags`, `tiktok`, `instagram`, `facebook`).
+   - Simpan data lengkap ke `zr_engine/public/data/motion_episode.json` berisi `date`, `topic`, `hook_badge`, `voiceover_script`, 5 `scenes`, `thumbnail` (`kicker`, `headline` singkat 3-5 kata, `highlight_words`, `robot_mood` pilih dari `"smirk"` (default) | `"starry"` | `"wink"` | `"giggle"` | `"curious"` | `"mindblown"` | `"happy"`), serta `captions` (`youtube_title` maks 98 karakter termasuk 3-4 hashtag seperti `#Shorts #AI`, `youtube_description`, `youtube_tags`, `tiktok`, `instagram`, `facebook`).
 
 3. VOICEOVER GEMINI TTS CHARON (TANPA EDGE-TTS)
    - Jalankan `python tools/build_voiceover.py --mode motion`.
@@ -30,7 +30,7 @@ ATURAN WAJIB ZERO-ERROR & TELEGRAM:
    - Jika durasi audio di bawah 15 detik atau di atas 57.5 detik, sesuaikan panjang naskah lalu jalankan ulang `python tools/build_voiceover.py --mode motion` sampai masuk rentang aman.
 
 4. RENDER AUTO-THUMBNAIL ROBOT ZR, QA STILL & VIDEO 9:16
-   - Perbarui visual di `zr_engine/src/motion/` bila topik membutuhkan ilustrasi khusus, tetap mengikuti standar ZR Motion (palet Violet-Cyan-Amber+Grey `#060714`, 9:16 Safe-Zone, visual wajib per beat via `PhoneMockup`/`LaptopMockup`/diagram, `SceneCaptions` dark pill `#C084FC` sinkron `caption_lines`, `<RobotZRBuddy />`, dan `badge-zamallrock-glass.png`).
+   - Perbarui visual di `zr_engine/src/motion/` bila topik membutuhkan ilustrasi khusus, tetap mengikuti standar ZR Motion (palet ZR Obsidian `#0E0F16` + `#690AAE`/`#9635DA` + aksen Cyan/Amber, 9:16 Safe-Zone, visual wajib per beat via `PhoneMockup`/`LaptopMockup`/diagram, `SceneCaptions` dark pill `#C084FC` sinkron `caption_lines`, `<RobotZRBuddy />`, dan `badge-zamallrock-glass.png`).
    - Pastikan `mkdir -p out/motion`, simpan props `{"episode": <isi motion_episode.json>}` ke `out/motion/remotion_props.json`, lalu jalankan dari folder `zr_engine/`:
      * `npx remotion still AutoThumbnail ../out/motion/thumbnail.jpg --image-format=jpeg --jpeg-quality=92 --props=../out/motion/remotion_props.json`
      * `npx remotion still AutoVideo ../out/motion/qa.png --frame=45 --props=../out/motion/remotion_props.json`

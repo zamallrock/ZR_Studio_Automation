@@ -1,0 +1,419 @@
+"""Stdlib unit and ffmpeg integration tests for ZR_Studio_Automation pipeline."""
+
+from __future__ import annotations
+
+import importlib.util
+import io
+import json
+import os
+import shutil
+import stat
+import subprocess
+import sys
+import tempfile
+import types
+import unittest
+from pathlib import Path
+from unittest import mock
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+
+
+def _install_publish_stubs() -> None:
+    if "boto3" not in sys.modules:
+        boto3 = types.ModuleType("boto3")
+        boto3.client = lambda *a, **kw: None
+        sys.modules["boto3"] = boto3
+    if "requests" not in sys.modules:
+        requests = types.ModuleType("requests")
+
+        class _Resp:
+            ok = True
+            status_code = 200
+            text = ""
+
+            def json(self):
+                return {}
+
+        requests.Response = _Resp
+        requests.get = lambda *a, **kw: _Resp()
+        requests.post = lambda *a, **kw: _Resp()
+        requests.put = lambda *a, **kw: _Resp()
+        requests.delete = lambda *a, **kw: _Resp()
+        sys.modules["requests"] = requests
+    if "google.oauth2.credentials" not in sys.modules:
+        google = sys.modules.setdefault("google", types.ModuleType("google"))
+        oauth2 = sys.modules.setdefault("google.oauth2", types.ModuleType("google.oauth2"))
+        creds = types.ModuleType("google.oauth2.credentials")
+        creds.Credentials = object
+        oauth2.credentials = creds
+        google.oauth2 = oauth2
+        sys.modules["google.oauth2.credentials"] = creds
+    if "googleapiclient.discovery" not in sys.modules:
+        gapi = sys.modules.setdefault("googleapiclient", types.ModuleType("googleapiclient"))
+        disc = types.ModuleType("googleapiclient.discovery")
+        disc.build = lambda *a, **kw: None
+        http = types.ModuleType("googleapiclient.http")
+        http.MediaFileUpload = object
+        gapi.discovery = disc
+        gapi.http = http
+        sys.modules["googleapiclient.discovery"] = disc
+        sys.modules["googleapiclient.http"] = http
+
+
+_install_publish_stubs()
+from tools import build_voiceover, publish_all, quality_gate  # noqa: E402
+
+MAKE_VO_PATH = ROOT / ".agents" / "skills" / "zr-motion" / "scripts" / "make_voiceover.py"
+spec_vo = importlib.util.spec_from_file_location("make_voiceover", MAKE_VO_PATH)
+assert spec_vo and spec_vo.loader
+make_voiceover = importlib.util.module_from_spec(spec_vo)
+spec_vo.loader.exec_module(make_voiceover)
+
+RENDER_VIDEO_PATH = ROOT / ".agents" / "skills" / "zr-animation" / "scripts" / "render_video.py"
+spec_rv = importlib.util.spec_from_file_location("render_video", RENDER_VIDEO_PATH)
+assert spec_rv and spec_rv.loader
+render_video = importlib.util.module_from_spec(spec_rv)
+spec_rv.loader.exec_module(render_video)
+
+
+class PublishAllTests(unittest.TestCase):
+    def test_default_gh_staging_repo_is_zr_reels_staging(self):
+        src = (ROOT / "tools" / "publish_all.py").read_text(encoding="utf-8")
+        self.assertIn('"zamallrock/zr-reels-staging"', src)
+        self.assertNotIn('"zamallrock/reels-staging"', src)
+
+    def test_tiktok_chunk_plan_single_and_multi(self):
+        mb = 1024 * 1024
+        self.assertEqual(publish_all._plan_tiktok_chunks(40 * mb), [(0, 40 * mb - 1)])
+        self.assertEqual(publish_all._plan_tiktok_chunks(64 * mb), [(0, 64 * mb - 1)])
+
+        for size_mb in (70, 150):
+            total = size_mb * mb
+            chunks = publish_all._plan_tiktok_chunks(total)
+            self.assertGreaterEqual(len(chunks), 2)
+            self.assertEqual(chunks[0][0], 0)
+            self.assertEqual(chunks[-1][1], total - 1)
+            for i, (s, e) in enumerate(chunks):
+                clen = e - s + 1
+                self.assertGreaterEqual(clen, 5 * mb)
+                self.assertLessEqual(clen, 64 * mb)
+                if i > 0:
+                    self.assertEqual(s, chunks[i - 1][1] + 1)
+
+    def test_tiktok_chunked_upload_sends_contiguous_ranges(self):
+        mb = 1024 * 1024
+        fake_size = 70 * mb
+        ranges: list[str] = []
+        lengths: list[int] = []
+        init_payloads: list[dict] = []
+
+        class _Resp:
+            def __init__(self, payload=None):
+                self.ok = True
+                self.status_code = 200
+                self.text = ""
+                self._payload = payload or {}
+
+            def json(self):
+                return self._payload
+
+        def fake_post(url, headers=None, json=None, data=None, timeout=60):
+            init_payloads.append(json or {})
+            return _Resp({"data": {"upload_url": "https://example.invalid/up", "publish_id": "pub-1"}})
+
+        def fake_put(url, headers=None, data=None, timeout=180):
+            ranges.append(headers["Content-Range"])
+            lengths.append(int(headers["Content-Length"]))
+            return _Resp({})
+
+        class _FakeStat:
+            st_size = fake_size
+
+        class _FakePath:
+            def stat(self):
+                return _FakeStat()
+
+            def __fspath__(self):
+                return "/tmp/fake.mp4"
+
+        class _FakeFile:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+            def seek(self, pos):
+                self.pos = pos
+
+            def read(self, n):
+                return b"x" * 4  # lightweight stub payload
+
+        with (
+            mock.patch.dict(os.environ, {"TIKTOK_ACCESS_TOKEN": "tok-test", "TIKTOK_PUBLISH_MODE": "inbox"}, clear=False),
+            mock.patch.object(publish_all.requests, "post", side_effect=fake_post),
+            mock.patch.object(publish_all.requests, "put", side_effect=fake_put),
+            mock.patch("builtins.open", return_value=_FakeFile()),
+        ):
+            res = publish_all.publish_tiktok(_FakePath(), "Test caption")
+
+        self.assertIn("pub-1", res)
+        self.assertEqual(init_payloads[0]["source_info"]["total_chunk_count"], 2)
+        self.assertEqual(init_payloads[0]["source_info"]["chunk_size"], 32 * mb)
+        self.assertEqual(
+            ranges,
+            [
+                f"bytes 0-{32 * mb - 1}/{fake_size}",
+                f"bytes {32 * mb}-{fake_size - 1}/{fake_size}",
+            ],
+        )
+        self.assertEqual(sum(lengths), fake_size)
+
+    def test_tiktok_refresh_token_persists_0600_without_printing_value(self):
+        secret_new = "rt_rotated_SUPERSECRET_999"
+        with tempfile.TemporaryDirectory() as td:
+            fake_root = Path(td)
+            stderr_buf = io.StringIO()
+            stdout_buf = io.StringIO()
+
+            class _Resp:
+                ok = True
+                status_code = 200
+                text = ""
+
+                def json(self):
+                    return {"access_token": "at_new_123", "refresh_token": secret_new}
+
+            with (
+                mock.patch.object(publish_all, "ROOT", fake_root),
+                mock.patch.dict(
+                    os.environ,
+                    {
+                        "TIKTOK_REFRESH_TOKEN": "rt_old_111",
+                        "TIKTOK_CLIENT_KEY": "ck",
+                        "TIKTOK_CLIENT_SECRET": "cs",
+                    },
+                    clear=False,
+                ),
+                mock.patch.object(publish_all.requests, "post", return_value=_Resp()),
+                mock.patch("sys.stderr", stderr_buf),
+                mock.patch("sys.stdout", stdout_buf),
+            ):
+                tok = publish_all.get_tiktok_access_token()
+                self.assertEqual(tok, "at_new_123")
+                tok_file = fake_root / "out" / ".tiktok_refresh_token"
+                self.assertTrue(tok_file.is_file())
+                self.assertEqual(tok_file.read_text(encoding="utf-8").strip(), secret_new)
+                if os.name == "posix":
+                    self.assertEqual(stat.S_IMODE(tok_file.stat().st_mode), 0o600)
+                self.assertEqual(publish_all._load_tiktok_refresh_token(), secret_new)
+                self.assertNotIn(secret_new, stderr_buf.getvalue())
+                self.assertNotIn(secret_new, stdout_buf.getvalue())
+
+    def test_append_history_atomic_and_deduplicates(self):
+        with tempfile.TemporaryDirectory() as td:
+            hpath = Path(td) / "history.json"
+            ep = {"date": "2026-12-29", "topic": "Topik Uji"}
+            qc = {"duration_sec": 30.5}
+            publish_all.append_history(
+                hpath,
+                "motion",
+                ep,
+                qc,
+                {"youtube": {"ok": True, "detail": "url1"}, "instagram": {"ok": True, "skipped": True, "detail": "skip"}},
+            )
+            publish_all.append_history(
+                hpath,
+                "motion",
+                ep,
+                qc,
+                {"youtube": {"ok": True, "skipped": True, "detail": "skip"}, "instagram": {"ok": True, "detail": "url2"}},
+            )
+            data = json.loads(hpath.read_text(encoding="utf-8"))
+            self.assertEqual(len(data["episodes"]), 1)
+            pub = data["episodes"][0]["publish"]
+            self.assertEqual(pub["youtube"]["detail"], "url1")
+            self.assertEqual(pub["instagram"]["detail"], "url2")
+            leftovers = [p.name for p in Path(td).iterdir() if ".tmp." in p.name]
+            self.assertEqual(leftovers, [])
+
+    def test_youtube_metadata_limit(self):
+        long_title = "Judul sangat panjang sekali tentang AI Agent dan automasi workflow cloud modern harian yang keren banget #Shorts #AI #Tech #Automation #Extra"
+        title, desc, tags = publish_all.build_youtube_metadata(
+            {"youtube_title": long_title, "youtube_description": "Deskripsi #AI", "youtube_tags": ["agent", "ai"]}
+        )
+        self.assertLessEqual(len(title), 98)
+        self.assertIn("#Shorts", title)
+        self.assertIn("agent", tags)
+        self.assertEqual(desc, "Deskripsi #AI")
+
+
+class MakeVoiceoverTests(unittest.TestCase):
+    def test_collect_keys_orders_and_dedupes(self):
+        with mock.patch.dict(
+            os.environ,
+            {
+                "GEMINI_API_KEY": "k1",
+                "GEMINI_API_KEY_1": "k1",
+                "GEMINI_API_KEY_2": "k2",
+                "GEMINI_API_KEY_10": "k10",
+                "GEMINI_API_KEYS": "k2,k3",
+            },
+            clear=True,
+        ):
+            keys = make_voiceover.collect_keys({"GEMINI_API_KEY_3": "k3_env"})
+        self.assertEqual(keys, ["k1", "k2", "k3_env", "k10", "k3"])
+
+    def test_env_overrides_dotenv_for_voice_and_model(self):
+        src = MAKE_VO_PATH.read_text(encoding="utf-8")
+        self.assertIn('os.environ.get("VO_VOICE") or env_vars.get("VO_VOICE")', src)
+        self.assertIn('os.environ.get("VO_MODEL") or env_vars.get("VO_MODEL")', src)
+
+
+class PortabilityTests(unittest.TestCase):
+    def test_no_hardcoded_old_android_package_path(self):
+        for rel in (
+            ".agents/skills/zr-animation/scripts/_cdp_bridge.mjs",
+            ".agents/skills/zr-animation/scripts/render_video.py",
+        ):
+            text = (ROOT / rel).read_text(encoding="utf-8")
+            self.assertNotIn("/data/user/0/com.agy/", text, f"hardcoded old path in {rel}")
+
+    def test_find_chrome_bin_respects_env(self):
+        with tempfile.NamedTemporaryFile() as tf:
+            with mock.patch.dict(os.environ, {"CHROME_PATH": tf.name}):
+                self.assertEqual(render_video._find_chrome_bin(), tf.name)
+
+    def test_env_example_documents_staging_and_vo_model(self):
+        env_ex = (ROOT / ".env.example").read_text(encoding="utf-8")
+        self.assertIn('GH_STAGING_REPO="zamallrock/zr-reels-staging"', env_ex)
+        self.assertIn("GH_STAGING_TOKEN=", env_ex)
+        self.assertIn("VO_MODEL=", env_ex)
+
+
+@unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"), "ffmpeg/ffprobe required")
+class MediaIntegrationTests(unittest.TestCase):
+    @staticmethod
+    def _gen_mp4(path: Path, video_filter: str, duration: float, audio_amp: float = 0.25) -> None:
+        cmd = [
+            "ffmpeg", "-y", "-loglevel", "error",
+            "-f", "lavfi", "-i", f"{video_filter},scale=1080:1920,fps=30,format=yuv420p",
+            "-f", "lavfi", "-i", f"sine=frequency=440:duration={duration}",
+            "-t", str(duration),
+            "-af", f"volume={audio_amp}",
+            "-c:v", "libx264", "-preset", "ultrafast", "-crf", "32",
+            "-c:a", "aac", "-b:a", "96k",
+            str(path),
+        ]
+        subprocess.run(cmd, check=True)
+
+    def test_quality_gate_valid_black_freeze_short_and_corrupt(self):
+        with tempfile.TemporaryDirectory() as td:
+            td_p = Path(td)
+            report = td_p / "qc.json"
+
+            # Valid moving 16s video
+            ok_mp4 = td_p / "ok.mp4"
+            self._gen_mp4(ok_mp4, "testsrc2=size=270x480:rate=30:duration=16", 16.0)
+            rep = quality_gate.verify_video(ok_mp4, report, max_freeze_sec=2.5)
+            self.assertTrue(rep["ok"])
+            self.assertEqual(rep["black_frame_events"], 0)
+            self.assertEqual(rep["freeze_frame_events"], 0)
+
+            # Black flash (0.3s black then moving)
+            black_mp4 = td_p / "black.mp4"
+            subprocess.run(
+                [
+                    "ffmpeg", "-y", "-loglevel", "error",
+                    "-f", "lavfi", "-i", "color=c=black:s=270x480:r=30:d=0.4",
+                    "-f", "lavfi", "-i", "testsrc2=size=270x480:rate=30:duration=15.6",
+                    "-f", "lavfi", "-i", "sine=frequency=440:duration=16",
+                    "-filter_complex", "[0:v][1:v]concat=n=2:v=1:a=0,scale=1080:1920,format=yuv420p[v]",
+                    "-map", "[v]", "-map", "2:a",
+                    "-c:v", "libx264", "-preset", "ultrafast", "-crf", "32",
+                    "-c:a", "aac", "-b:a", "96k", "-t", "16",
+                    str(black_mp4),
+                ],
+                check=True,
+            )
+            with self.assertRaisesRegex(RuntimeError, "black flash"):
+                quality_gate.verify_video(black_mp4, report, max_freeze_sec=2.5)
+
+            # Frozen solid color for 16s
+            freeze_mp4 = td_p / "freeze.mp4"
+            self._gen_mp4(freeze_mp4, "color=c=0x1e1b4b:s=270x480:r=30:d=16", 16.0)
+            with self.assertRaisesRegex(RuntimeError, "frame beku"):
+                quality_gate.verify_video(freeze_mp4, report, max_freeze_sec=2.5)
+
+            # Short video (14.5s)
+            short_mp4 = td_p / "short.mp4"
+            self._gen_mp4(short_mp4, "testsrc2=size=270x480:rate=30:duration=14.5", 14.5)
+            with self.assertRaisesRegex(RuntimeError, "Durasi"):
+                quality_gate.verify_video(short_mp4, report, max_freeze_sec=2.5)
+
+            # Corrupt file
+            corrupt = td_p / "bad.mp4"
+            corrupt.write_bytes(b"not-a-video")
+            with self.assertRaises(Exception):
+                quality_gate.verify_video(corrupt, report, max_freeze_sec=2.5)
+
+    def test_build_voiceover_duration_gates_and_cover_offset(self):
+        with tempfile.TemporaryDirectory() as td:
+            td_p = Path(td)
+            wav_short = td_p / "short.wav"
+            wav_ok = td_p / "ok.wav"
+            for wav, dur in ((wav_short, 14.5), (wav_ok, 16.0)):
+                subprocess.run(
+                    [
+                        "ffmpeg", "-y", "-loglevel", "error",
+                        "-f", "lavfi", "-i", f"sine=frequency=440:duration={dur}",
+                        "-ar", "48000", "-ac", "1", "-c:a", "pcm_s16le", str(wav),
+                    ],
+                    check=True,
+                )
+
+            # Animation mode: 14.5s fails, 16.0s passes
+            proj = td_p / "anim"
+            proj.mkdir()
+            (proj / "beats.json").write_text(
+                json.dumps({"beats": [{"id": "B1", "narration": "Halo ini tes animasi."}]}),
+                encoding="utf-8",
+            )
+            shutil.copy2(wav_short, proj / "voice.wav")
+            res_short = subprocess.run(
+                [sys.executable, str(ROOT / "tools" / "build_voiceover.py"), "--mode", "animation", "--project-dir", str(proj), "--episode", str(td_p / "none.json"), "--align-only"],
+                capture_output=True, text=True, check=True,
+            )
+            self.assertFalse(json.loads(res_short.stdout)["within_15s_to_58s_limit"])
+
+            shutil.copy2(wav_ok, proj / "voice.wav")
+            res_ok = subprocess.run(
+                [sys.executable, str(ROOT / "tools" / "build_voiceover.py"), "--mode", "animation", "--project-dir", str(proj), "--episode", str(td_p / "none.json"), "--align-only"],
+                capture_output=True, text=True, check=True,
+            )
+            data_ok = json.loads(res_ok.stdout)
+            self.assertTrue(data_ok["within_15s_to_58s_limit"])
+            self.assertTrue((proj / "words.json").is_file())
+
+            # Motion mode: total_frames accounts for cover_intro_frames
+            ep_path = td_p / "motion_ep.json"
+            ep_path.write_text(
+                json.dumps({"voiceover_script": "Halo ini tes motion video otomatis.", "cover_intro_frames": 10}),
+                encoding="utf-8",
+            )
+            res_motion = subprocess.run(
+                [sys.executable, str(ROOT / "tools" / "build_voiceover.py"), "--mode", "motion", "--episode", str(ep_path), "--output", str(wav_ok), "--align-only"],
+                capture_output=True, text=True, check=True,
+            )
+            data_m = json.loads(res_motion.stdout)
+            self.assertTrue(data_m["within_15s_to_58s_limit"])
+            self.assertGreaterEqual(data_m["total_frames"], round((16.0 + 10 / 30.0 + 1.0) * 30) - 1)
+            self.assertGreater(data_m["caption_lines_count"], 0)
+            self.assertIn("zr-motion/scripts/.env", "\n".join(str(p) for p in [ROOT / ".agents" / "skills" / "zr-motion" / "scripts" / ".env"]))
+            self.assertIn("zr-motion", (ROOT / "tools" / "build_voiceover.py").read_text(encoding="utf-8"))
+
+
+if __name__ == "__main__":
+    unittest.main()

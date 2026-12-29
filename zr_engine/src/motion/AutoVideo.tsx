@@ -10,49 +10,33 @@ import {
   useCurrentFrame,
   useVideoConfig,
 } from "remotion";
-import {
-  Bot,
-  CheckCircle2,
-  Cpu,
-  Layers,
-  Lock,
-  ShieldCheck,
-  Terminal,
-  Workflow,
-  Zap,
-} from "lucide-react";
-import { AtmosphereLayer } from "./AtmosphereLayer";
+import { Check, ChevronRight, Terminal, Zap } from "lucide-react";
 import { AutoThumbnail } from "./AutoThumbnail";
 import { CameraRig, CameraTransitionStyle } from "./CameraRig";
-import { FluidCard } from "./FluidCard";
 import {
   KineticWordStream,
   MaskedLineReveal,
   RollingCounter,
 } from "./KineticText";
 import { LaptopMockup } from "./LaptopMockup";
-import {
-  KineticAccentBar,
-  LightSweepOverlay,
-  PulseBeacon,
-} from "./MotionFX";
+import { LightSweepOverlay } from "./MotionFX";
 import { PhoneMockup } from "./PhoneMockup";
-import { BuddyCue, RobotZRBuddy } from "./RobotZRBuddy";
+import { RobotZRAnimated } from "./RobotZRAnimated";
 import { SceneCaptions, buildAutoCaptionLines } from "../shared/SceneCaptions";
 import { EASE, SPRING, progressBetween } from "../shared/easing";
 import { AccentName, AutoVideoProps, SceneItem } from "./types";
 
 const PALETTE = {
-  bgDeep: "#060714",
-  violet: "#8B5CF6",
-  violetLight: "#A78BFA",
+  bgDeep: "#090A10",
+  bgStage: "#0E0F16",
+  purpleDeep: "#690AAE",
+  purpleBright: "#9635DA",
+  violetLight: "#C084FC",
   cyan: "#22D3EE",
-  cyanLight: "#38BDF8",
   amber: "#FBBF24",
-  slateDark: "#1E293B",
-  slateMid: "#64748B",
   slateLight: "#94A3B8",
   textMain: "#F8FAFC",
+  hairline: "rgba(226, 232, 240, 0.14)",
 };
 
 const getAccentHex = (accent: AccentName): { primary: string; secondary: string } => {
@@ -139,7 +123,11 @@ const FontStyles: React.FC = () => {
   return <style>{css}</style>;
 };
 
-const AnimatedDiagramVisual: React.FC<{
+/**
+ * Beat Concept 1: Official Robot ZR Dual-Monitor Desk + Minimalist Flow Rail
+ * (Completely replaces old thick 3-card box diagram)
+ */
+const DeskFlowVisual: React.FC<{
   scene: SceneItem;
   primary: string;
   secondary: string;
@@ -147,153 +135,164 @@ const AnimatedDiagramVisual: React.FC<{
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
   const items = scene.ui_items.slice(0, 3);
-  const lineProgress = progressBetween(frame, 14, 34, EASE.expoOut);
-  const icons =
-    scene.accent === "amber" ? [Lock, ShieldCheck, Cpu] : [Bot, Workflow, Cpu];
-  const HeaderIcon = scene.accent === "amber" ? ShieldCheck : Workflow;
+  const railProg = progressBetween(frame, 12, 34, EASE.expoOut);
 
   return (
-    <div style={{ width: "100%", position: "relative" }}>
-      <FluidCard
-        startFrame={8}
-        accentColor={primary}
-        tiltDirection="up"
-        style={{
-          padding: "28px 26px",
-          borderRadius: 28,
-          background: "rgba(15, 23, 42, 0.78)",
-          border: `1.5px solid ${primary}44`,
-        }}
-      >
+    <div
+      style={{
+        width: "100%",
+        display: "flex",
+        flexDirection: "column",
+        alignItems: "center",
+        gap: 28,
+      }}
+    >
+      {/* Hero Official Robot ZR Desk Artwork */}
+      <div style={{ position: "relative", display: "flex", justifyContent: "center", width: "100%" }}>
+        {typeof scene.metric_value === "number" && (
+          <div
+            style={{
+              position: "absolute",
+              right: 28,
+              top: 26,
+              zIndex: 10,
+              display: "flex",
+              alignItems: "baseline",
+              gap: 6,
+              fontFamily: "'Bricolage Grotesque', sans-serif",
+              fontSize: 52,
+              fontWeight: 800,
+              color: PALETTE.amber,
+              textShadow: "0 6px 24px rgba(0,0,0,0.8)",
+            }}
+          >
+            <RollingCounter
+              to={scene.metric_value}
+              suffix={scene.metric_suffix || ""}
+              startFrame={10}
+              durationFrames={30}
+            />
+          </div>
+        )}
+        <RobotZRAnimated
+          size={720}
+          variant="desk"
+          mood="idle"
+          playEntrance
+          softBottomFade
+          rimGlow
+        />
+      </div>
+
+      {/* Minimalist Horizontal Flow Rail (clean hairlines, no heavy boxes) */}
+      <div style={{ width: "100%", maxWidth: 880, display: "flex", flexDirection: "column", gap: 18 }}>
         <div
           style={{
             display: "flex",
             alignItems: "center",
             justifyContent: "space-between",
-            marginBottom: 22,
           }}
         >
-          <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-            <HeaderIcon size={24} color={primary} />
-            <span
-              style={{
-                fontFamily: "'IBM Plex Mono', monospace",
-                fontSize: 20,
-                fontWeight: 600,
-                color: PALETTE.textMain,
-                letterSpacing: 0.6,
-              }}
-            >
-              {scene.ui_title}
-            </span>
-          </div>
-          {typeof scene.metric_value === "number" && (
-            <div
-              style={{
-                padding: "6px 14px",
-                borderRadius: 999,
-                background: `${PALETTE.amber}1F`,
-                border: `1px solid ${PALETTE.amber}66`,
-                fontFamily: "'IBM Plex Mono', monospace",
-                fontSize: 20,
-                fontWeight: 600,
-                color: PALETTE.amber,
-              }}
-            >
-              <RollingCounter
-                to={scene.metric_value}
-                suffix={scene.metric_suffix || ""}
-                startFrame={12}
-                durationFrames={34}
-              />
-            </div>
-          )}
+          <span
+            style={{
+              fontFamily: "'IBM Plex Mono', monospace",
+              fontSize: 18,
+              fontWeight: 600,
+              letterSpacing: "0.14em",
+              color: primary,
+            }}
+          >
+            {scene.ui_title}
+          </span>
+          <span
+            style={{
+              fontFamily: "'IBM Plex Mono', monospace",
+              fontSize: 16,
+              color: PALETTE.slateLight,
+            }}
+          >
+            01 - 0{items.length}
+          </span>
         </div>
 
-        {/* Animated SVG Flow Connector */}
-        <svg
-          width="100%"
-          height="54"
-          viewBox="0 0 760 54"
-          style={{ display: "block", marginBottom: 14 }}
+        {/* Continuous progress rail */}
+        <div
+          style={{
+            position: "relative",
+            width: "100%",
+            height: 3,
+            backgroundColor: "rgba(226, 232, 240, 0.14)",
+            borderRadius: 999,
+          }}
         >
-          <line
-            x1="40"
-            y1="27"
-            x2="720"
-            y2="27"
-            stroke="#1E293B"
-            strokeWidth="4"
-            strokeLinecap="round"
+          <div
+            style={{
+              position: "absolute",
+              left: 0,
+              top: 0,
+              height: "100%",
+              width: `${(railProg * 100).toFixed(2)}%`,
+              background: `linear-gradient(90deg, ${PALETTE.purpleDeep}, ${primary}, ${secondary})`,
+              borderRadius: 999,
+            }}
           />
-          <line
-            x1="40"
-            y1="27"
-            x2={40 + 680 * lineProgress}
-            y2="27"
-            stroke={primary}
-            strokeWidth="4"
-            strokeLinecap="round"
-          />
-          {[40, 380, 720].map((cx, i) => {
-            const nodeScale = spring({
-              frame: Math.max(0, frame - (12 + i * 9)),
-              fps,
-              config: SPRING.elastic,
-            });
-            return (
-              <g key={cx} transform={`translate(${cx}, 27) scale(${nodeScale})`}>
-                <circle r="14" fill={PALETTE.bgDeep} stroke={i === 1 ? secondary : primary} strokeWidth="4" />
-                <circle r="5" fill={i === 2 ? PALETTE.amber : primary} />
-              </g>
-            );
-          })}
-        </svg>
+        </div>
 
-        <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+        {/* Clean 3-column typographic steps */}
+        <div
+          style={{
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "flex-start",
+            gap: 20,
+          }}
+        >
           {items.map((item, idx) => {
-            const IconComp = icons[idx % icons.length];
-            const itemProg = spring({
-              frame: Math.max(0, frame - (14 + idx * 7)),
+            const p = spring({
+              frame: Math.max(0, frame - (14 + idx * 8)),
               fps,
-              config: SPRING.snappy,
+              config: SPRING.silk,
+            });
+            const op = interpolate(p, [0, 1], [0, 1], {
+              extrapolateLeft: "clamp",
+              extrapolateRight: "clamp",
+            });
+            const ty = interpolate(p, [0, 1], [16, 0], {
+              extrapolateLeft: "clamp",
+              extrapolateRight: "clamp",
             });
             return (
               <div
                 key={idx}
                 style={{
+                  flex: 1,
                   display: "flex",
-                  alignItems: "center",
-                  gap: 16,
-                  padding: "16px 18px",
-                  borderRadius: 18,
-                  background: "rgba(30, 41, 59, 0.72)",
-                  border: `1px solid ${idx === 0 ? primary : "#334155"}`,
-                  opacity: itemProg,
-                  transform: `translateY(${interpolate(itemProg, [0, 1], [18, 0])}px)`,
+                  flexDirection: "column",
+                  gap: 8,
+                  opacity: op,
+                  transform: `translateY(${ty.toFixed(2)}px)`,
                 }}
               >
-                <div
-                  style={{
-                    width: 44,
-                    height: 44,
-                    borderRadius: 12,
-                    background: `${idx === 1 ? secondary : primary}22`,
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    flexShrink: 0,
-                  }}
-                >
-                  <IconComp size={22} color={idx === 1 ? secondary : primary} />
+                <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                  <span
+                    style={{
+                      fontFamily: "'IBM Plex Mono', monospace",
+                      fontSize: 16,
+                      fontWeight: 600,
+                      color: idx === 1 ? secondary : idx === 2 ? PALETTE.amber : primary,
+                    }}
+                  >
+                    0{idx + 1}
+                  </span>
+                  {idx < items.length - 1 && <ChevronRight size={14} color={PALETTE.slateLight} />}
                 </div>
                 <span
                   style={{
                     fontFamily: "'Plus Jakarta Sans', sans-serif",
-                    fontSize: 25,
+                    fontSize: 22,
                     fontWeight: 600,
+                    lineHeight: 1.3,
                     color: PALETTE.textMain,
-                    lineHeight: 1.25,
                   }}
                 >
                   {item}
@@ -302,7 +301,408 @@ const AnimatedDiagramVisual: React.FC<{
             );
           })}
         </div>
-      </FluidCard>
+      </div>
+    </div>
+  );
+};
+
+/**
+ * Beat Concept 2: 3D Pro Laptop (Live CLI Stream) + Official Robot ZR
+ */
+const LaptopStageVisual: React.FC<{
+  scene: SceneItem;
+  primary: string;
+  secondary: string;
+}> = ({ scene, primary, secondary }) => {
+  const frame = useCurrentFrame();
+  const { fps } = useVideoConfig();
+  const items = scene.ui_items.slice(0, 3);
+  const cmdText = scene.terminal_command || "$ zr run --auto --verify";
+  const typedCount = Math.floor(
+    interpolate(frame, [10, 42], [0, cmdText.length], {
+      extrapolateLeft: "clamp",
+      extrapolateRight: "clamp",
+    }),
+  );
+  const showCaret = frame >= 10 && frame % 16 < 10;
+  const laptopCursorCues = [
+    { moveFromFrame: 18, clickFrame: 42, xPct: 82, yPct: 40, color: PALETTE.amber },
+    { moveFromFrame: 56, clickFrame: 80, xPct: 82, yPct: 60, color: secondary },
+  ];
+
+  return (
+    <div style={{ position: "relative", width: "100%", display: "flex", flexDirection: "column", alignItems: "center" }}>
+      {/* Official Robot ZR peeking warmly above upper-right of the 3D laptop */}
+      <div
+        style={{
+          position: "absolute",
+          right: 22,
+          top: -158,
+          zIndex: 8,
+          pointerEvents: "none",
+        }}
+      >
+        <RobotZRAnimated
+          size={256}
+          variant="smirk"
+          mood="happy"
+          lookX={-0.7}
+          lookY={0.4}
+          softBottomFade
+          rimGlow={false}
+        />
+      </div>
+
+      <LaptopMockup
+        variant="laptop"
+        width={830}
+        screenHeight={440}
+        startFrame={6}
+        tiltDirection="left"
+        accentColor={primary}
+        secondaryColor={secondary}
+        windowTitle={scene.ui_title}
+        showWindowChrome
+        cursorCues={laptopCursorCues}
+        style={{ zIndex: 12 }}
+      >
+        <div
+          style={{
+            padding: "28px 32px",
+            display: "flex",
+            flexDirection: "column",
+            gap: 20,
+            flex: 1,
+          }}
+        >
+          {/* Typed command prompt */}
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: 12,
+              paddingBottom: 16,
+              borderBottom: `1px solid ${PALETTE.hairline}`,
+            }}
+          >
+            <Terminal size={22} color={secondary} />
+            <span
+              style={{
+                fontFamily: "'IBM Plex Mono', monospace",
+                fontSize: 21,
+                fontWeight: 600,
+                color: secondary,
+              }}
+            >
+              {cmdText.slice(0, typedCount)}
+              <span style={{ opacity: showCaret ? 1 : 0, color: PALETTE.textMain }}>▍</span>
+            </span>
+          </div>
+
+          {/* Clean CLI log rows (hairline separators, zero thick card boxes) */}
+          <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+            {items.map((item, idx) => {
+              const p = spring({
+                frame: Math.max(0, frame - (18 + idx * 9)),
+                fps,
+                config: SPRING.silk,
+              });
+              const cueAge =
+                idx === 0
+                  ? frame - laptopCursorCues[0].clickFrame
+                  : idx === 1
+                    ? frame - laptopCursorCues[1].clickFrame
+                    : -1;
+              const hit =
+                cueAge >= 0 && cueAge <= 24
+                  ? interpolate(cueAge, [0, 4, 24], [0, 1, 0], {
+                      extrapolateLeft: "clamp",
+                      extrapolateRight: "clamp",
+                      easing: EASE.expoOut,
+                    })
+                  : 0;
+              const op = interpolate(p, [0, 1], [0, 1], {
+                extrapolateLeft: "clamp",
+                extrapolateRight: "clamp",
+              });
+              const done = frame >= 36 + idx * 14;
+              const statusColor = hit > 0.15 ? PALETTE.amber : done ? "#4ADE80" : primary;
+
+              return (
+                <div
+                  key={idx}
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    padding: "16px 14px",
+                    borderRadius: 10,
+                    backgroundColor: hit > 0.08 ? `rgba(192, 132, 252, ${(0.08 + hit * 0.12).toFixed(2)})` : "transparent",
+                    borderBottom: `1px solid ${PALETTE.hairline}`,
+                    opacity: op,
+                    transform: `translateX(${interpolate(p, [0, 1], [-18, 0]).toFixed(2)}px)`,
+                  }}
+                >
+                  <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
+                    <div
+                      style={{
+                        width: 24,
+                        height: 24,
+                        borderRadius: "50%",
+                        backgroundColor: `${statusColor}22`,
+                        border: `1.5px solid ${statusColor}`,
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        flexShrink: 0,
+                      }}
+                    >
+                      {done && <Check size={14} color={statusColor} strokeWidth={3} />}
+                    </div>
+                    <span
+                      style={{
+                        fontFamily: "'Plus Jakarta Sans', sans-serif",
+                        fontSize: 23,
+                        fontWeight: 600,
+                        color: PALETTE.textMain,
+                      }}
+                    >
+                      {item}
+                    </span>
+                  </div>
+                  <span
+                    style={{
+                      fontFamily: "'IBM Plex Mono', monospace",
+                      fontSize: 14,
+                      fontWeight: 600,
+                      color: statusColor,
+                    }}
+                  >
+                    {done ? "OK" : "RUN"}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </LaptopMockup>
+    </div>
+  );
+};
+
+/**
+ * Beat Concept 3: Side-by-side Official Robot ZR + 3D Flagship Phone
+ */
+const PhoneStageVisual: React.FC<{
+  scene: SceneItem;
+  primary: string;
+  secondary: string;
+}> = ({ scene, primary, secondary }) => {
+  const frame = useCurrentFrame();
+  const { fps } = useVideoConfig();
+  const items = scene.ui_items.slice(0, 3);
+  const phoneTapCues = [
+    { frame: 34, xPct: 84, yPct: 30, color: PALETTE.amber },
+    { frame: 74, xPct: 84, yPct: 88, color: secondary },
+  ];
+  const actionAge = frame - phoneTapCues[1].frame;
+  const actionPulse =
+    actionAge >= 0 && actionAge <= 22
+      ? interpolate(actionAge, [0, 5, 22], [0, 1, 0], {
+          extrapolateLeft: "clamp",
+          extrapolateRight: "clamp",
+          easing: EASE.expoOut,
+        })
+      : 0;
+
+  return (
+    <div
+      style={{
+        width: "100%",
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "space-between",
+        gap: 24,
+        paddingLeft: 8,
+        paddingRight: 8,
+      }}
+    >
+      {/* Left: Official Robot ZR leaning slightly toward the Phone */}
+      <div
+        style={{
+          flex: "0 0 38%",
+          display: "flex",
+          justifyContent: "center",
+          alignItems: "flex-end",
+        }}
+      >
+        <RobotZRAnimated
+          size={520}
+          variant="smirk"
+          mood="smirk"
+          lookX={0.8}
+          lookY={0.1}
+          playEntrance
+          softBottomFade
+          rimGlow
+        />
+      </div>
+
+      {/* Right: 3D Flagship Smartphone angled subtly toward Robot ZR */}
+      <div style={{ flex: "0 0 58%", display: "flex", justifyContent: "center" }}>
+        <PhoneMockup
+          width={392}
+          height={640}
+          startFrame={8}
+          tiltDirection="right"
+          restingTiltDeg={-10}
+          accentColor={primary}
+          secondaryColor={secondary}
+          statusTime={scene.phone_status_time || "09:41"}
+          notchStyle="island"
+          tapCues={phoneTapCues}
+        >
+          <div
+            style={{
+              padding: "24px 20px",
+              flex: 1,
+              display: "flex",
+              flexDirection: "column",
+              justifyContent: "space-between",
+              gap: 16,
+            }}
+          >
+            <div style={{ display: "flex", flexDirection: "column", gap: 18 }}>
+              {/* Clean mobile app header */}
+              <div
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  gap: 10,
+                  paddingBottom: 14,
+                  borderBottom: `1px solid ${PALETTE.hairline}`,
+                }}
+              >
+                <Zap size={20} color={primary} />
+                <span
+                  style={{
+                    fontFamily: "'IBM Plex Mono', monospace",
+                    fontSize: 16,
+                    fontWeight: 600,
+                    color: PALETTE.textMain,
+                    letterSpacing: "0.02em",
+                  }}
+                >
+                  {scene.ui_title}
+                </span>
+              </div>
+
+              {/* Minimal feed rows with clean hairlines */}
+              <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+                {items.map((item, idx) => {
+                  const p = spring({
+                    frame: Math.max(0, frame - (16 + idx * 8)),
+                    fps,
+                    config: SPRING.silk,
+                  });
+                  const tapAge = idx === 0 ? frame - phoneTapCues[0].frame : -1;
+                  const hit =
+                    tapAge >= 0 && tapAge <= 24
+                      ? interpolate(tapAge, [0, 4, 24], [0, 1, 0], {
+                          extrapolateLeft: "clamp",
+                          extrapolateRight: "clamp",
+                          easing: EASE.expoOut,
+                        })
+                      : 0;
+                  const op = interpolate(p, [0, 1], [0, 1], {
+                    extrapolateLeft: "clamp",
+                    extrapolateRight: "clamp",
+                  });
+                  const dotColor = hit > 0.15 ? PALETTE.amber : idx === 1 ? secondary : primary;
+                  return (
+                    <div
+                      key={idx}
+                      style={{
+                        padding: "16px 10px",
+                        borderRadius: 12,
+                        backgroundColor: hit > 0.08 ? `rgba(251, 191, 36, ${(0.08 + hit * 0.1).toFixed(2)})` : "transparent",
+                        borderBottom: `1px solid ${PALETTE.hairline}`,
+                        display: "flex",
+                        alignItems: "flex-start",
+                        gap: 12,
+                        opacity: op,
+                        transform: `translateY(${interpolate(p, [0, 1], [14, 0]).toFixed(2)}px) scale(${(1 + hit * 0.02).toFixed(4)})`,
+                      }}
+                    >
+                      <div
+                        style={{
+                          width: 9,
+                          height: 9,
+                          borderRadius: "50%",
+                          backgroundColor: dotColor,
+                          marginTop: 8,
+                          flexShrink: 0,
+                          boxShadow: `0 0 10px ${dotColor}`,
+                        }}
+                      />
+                      <span
+                        style={{
+                          fontFamily: "'Plus Jakarta Sans', sans-serif",
+                          fontSize: 20,
+                          fontWeight: 600,
+                          color: PALETTE.textMain,
+                          lineHeight: 1.32,
+                        }}
+                      >
+                        {item}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Clean bottom live-sync action bar */}
+            <div
+              style={{
+                padding: "13px 16px",
+                borderRadius: 14,
+                backgroundColor: "rgba(23, 24, 36, 0.96)",
+                border: `1px solid ${actionPulse > 0.15 ? secondary : "rgba(192, 132, 252, 0.36)"}`,
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                transform: `scale(${(1 - actionPulse * 0.03).toFixed(4)})`,
+              }}
+            >
+              <span
+                style={{
+                  fontFamily: "'IBM Plex Mono', monospace",
+                  fontSize: 13,
+                  fontWeight: 600,
+                  color: PALETTE.slateLight,
+                  letterSpacing: "0.08em",
+                }}
+              >
+                {scene.phone_action_label || "LIVE SYNC"}
+              </span>
+              <span
+                style={{
+                  padding: "4px 12px",
+                  borderRadius: 999,
+                  backgroundColor: secondary,
+                  color: "#04060D",
+                  fontFamily: "'IBM Plex Mono', monospace",
+                  fontSize: 12,
+                  fontWeight: 700,
+                }}
+              >
+                {scene.phone_action_cta || "AKTIF"}
+              </span>
+            </div>
+          </div>
+        </PhoneMockup>
+      </div>
     </div>
   );
 };
@@ -312,196 +712,13 @@ const SceneVisual: React.FC<{
   primary: string;
   secondary: string;
 }> = ({ scene, primary, secondary }) => {
-  const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
-  const items = scene.ui_items.slice(0, 3);
-
   if (scene.visual_type === "phone") {
-    return (
-      <div style={{ display: "flex", justifyContent: "center", width: "100%" }}>
-        <PhoneMockup
-          width={390}
-          height={560}
-          startFrame={6}
-          tiltDirection="right"
-          restingTiltDeg={-2}
-          accentColor={primary}
-          secondaryColor={secondary}
-          statusTime="08:57"
-          tapCues={[
-            { frame: 34, xPct: 50, yPct: 38, color: PALETTE.amber },
-            { frame: 74, xPct: 50, yPct: 86, color: secondary },
-          ]}
-        >
-          <div style={{ padding: "22px 18px", flex: 1, display: "flex", flexDirection: "column", justifyContent: "space-between", gap: 12 }}>
-            <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-              <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-                <Zap size={20} color={PALETTE.amber} />
-                <span
-                  style={{
-                    fontFamily: "'IBM Plex Mono', monospace",
-                    fontSize: 16,
-                    fontWeight: 600,
-                    color: primary,
-                  }}
-                >
-                  {scene.ui_title}
-                </span>
-              </div>
-              {items.map((item, idx) => {
-                const p = spring({
-                  frame: Math.max(0, frame - (14 + idx * 8)),
-                  fps,
-                  config: SPRING.snappy,
-                });
-                return (
-                  <div
-                    key={idx}
-                    style={{
-                      padding: "14px 14px",
-                      borderRadius: 16,
-                      background: "rgba(30, 41, 59, 0.85)",
-                      border: `1px solid ${idx === 0 ? primary : "#334155"}`,
-                      display: "flex",
-                      alignItems: "flex-start",
-                      gap: 10,
-                      opacity: p,
-                      transform: `translateY(${interpolate(p, [0, 1], [16, 0])}px)`,
-                    }}
-                  >
-                    <CheckCircle2 size={20} color={idx === 1 ? secondary : primary} style={{ flexShrink: 0, marginTop: 2 }} />
-                    <span
-                      style={{
-                        fontFamily: "'Plus Jakarta Sans', sans-serif",
-                        fontSize: 19,
-                        fontWeight: 600,
-                        color: PALETTE.textMain,
-                        lineHeight: 1.28,
-                      }}
-                    >
-                      {item}
-                    </span>
-                  </div>
-                );
-              })}
-            </div>
-
-            {/* Bottom Interactive Action Pill aligned with TapCue */}
-            <div
-              style={{
-                padding: "12px 16px",
-                borderRadius: 14,
-                background: `linear-gradient(90deg, ${primary}26 0%, ${secondary}22 100%)`,
-                border: `1.5px solid ${primary}88`,
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "space-between",
-              }}
-            >
-              <span
-                style={{
-                  fontFamily: "'IBM Plex Mono', monospace",
-                  fontSize: 14,
-                  fontWeight: 600,
-                  color: PALETTE.textMain,
-                }}
-              >
-                KONFIRMASI USER
-              </span>
-              <span
-                style={{
-                  padding: "4px 10px",
-                  borderRadius: 999,
-                  backgroundColor: secondary,
-                  color: "#04060D",
-                  fontFamily: "'IBM Plex Mono', monospace",
-                  fontSize: 13,
-                  fontWeight: 700,
-                }}
-              >
-                IZINKAN
-              </span>
-            </div>
-          </div>
-        </PhoneMockup>
-      </div>
-    );
+    return <PhoneStageVisual scene={scene} primary={primary} secondary={secondary} />;
   }
-
   if (scene.visual_type === "laptop") {
-    return (
-      <div style={{ display: "flex", justifyContent: "center", width: "100%" }}>
-        <LaptopMockup
-          variant="laptop"
-          width={820}
-          screenHeight={460}
-          startFrame={6}
-          tiltDirection="left"
-          accentColor={primary}
-          secondaryColor={secondary}
-          windowTitle={scene.ui_title}
-          showWindowChrome
-          cursorCues={[
-            { moveFromFrame: 18, clickFrame: 42, xPct: 35, yPct: 45, color: PALETTE.amber },
-            { moveFromFrame: 56, clickFrame: 80, xPct: 62, yPct: 72, color: secondary },
-          ]}
-        >
-          <div style={{ padding: "24px 28px", display: "flex", flexDirection: "column", gap: 16 }}>
-            <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-              <Terminal size={22} color={secondary} />
-              <span
-                style={{
-                  fontFamily: "'IBM Plex Mono', monospace",
-                  fontSize: 19,
-                  fontWeight: 600,
-                  color: secondary,
-                }}
-              >
-                {scene.terminal_command || "$ agent run --auto --verify"}
-              </span>
-            </div>
-            {items.map((item, idx) => {
-              const p = spring({
-                frame: Math.max(0, frame - (16 + idx * 9)),
-                fps,
-                config: SPRING.silk,
-              });
-              return (
-                <div
-                  key={idx}
-                  style={{
-                    padding: "16px 20px",
-                    borderRadius: 14,
-                    background: "rgba(15, 23, 42, 0.9)",
-                    border: `1px solid ${idx === 0 ? primary : "#334155"}`,
-                    display: "flex",
-                    alignItems: "center",
-                    gap: 14,
-                    opacity: p,
-                    transform: `translateX(${interpolate(p, [0, 1], [-22, 0])}px)`,
-                  }}
-                >
-                  <Layers size={20} color={idx === 2 ? PALETTE.amber : primary} style={{ flexShrink: 0 }} />
-                  <span
-                    style={{
-                      fontFamily: "'Plus Jakarta Sans', sans-serif",
-                      fontSize: 22,
-                      fontWeight: 600,
-                      color: PALETTE.textMain,
-                    }}
-                  >
-                    {item}
-                  </span>
-                </div>
-              );
-            })}
-          </div>
-        </LaptopMockup>
-      </div>
-    );
+    return <LaptopStageVisual scene={scene} primary={primary} secondary={secondary} />;
   }
-
-  return <AnimatedDiagramVisual scene={scene} primary={primary} secondary={secondary} />;
+  return <DeskFlowVisual scene={scene} primary={primary} secondary={secondary} />;
 };
 
 const SceneBeat: React.FC<{
@@ -526,63 +743,60 @@ const SceneBeat: React.FC<{
         exitStyle={exitStyle}
         sceneDurationFrames={durationFrames}
         noExit={isLast}
-        driftScale={0.04}
+        driftScale={0.032}
       >
-        {/* 9:16 Safe-Zone Container — generous bottom clearance above SceneCaptions (bottom: 396px) */}
+        {/* Clean 9:16 Safe-Zone Stage above SceneCaptions (bottom: 396px) */}
         <div
           style={{
             width: "100%",
             height: "100%",
             boxSizing: "border-box",
-            paddingTop: 225,
-            paddingBottom: 560,
+            paddingTop: 215,
+            paddingBottom: 540,
             paddingLeft: 64,
-            paddingRight: 112,
+            paddingRight: 88,
             display: "flex",
             flexDirection: "column",
-            gap: 24,
+            gap: 20,
           }}
         >
-          {/* Top Header & Kinetic Headline */}
-          <div style={{ display: "flex", flexDirection: "column", gap: 18, flexShrink: 0 }}>
-            <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
-              <div style={{ position: "relative", width: 28, height: 28, display: "flex", alignItems: "center", justifyContent: "center" }}>
-                <PulseBeacon color={primary} size={28} startFrame={2} />
-              </div>
+          {/* Minimalist editorial header */}
+          <div style={{ display: "flex", flexDirection: "column", gap: 16, flexShrink: 0 }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
               <span
                 style={{
                   fontFamily: "'IBM Plex Mono', monospace",
-                  fontSize: 22,
+                  fontSize: 20,
                   fontWeight: 600,
-                  letterSpacing: 1.8,
+                  letterSpacing: "0.2em",
                   textTransform: "uppercase",
                   color: primary,
                 }}
               >
                 {sceneIndex === 0 ? hookBadge : `0${sceneIndex + 1} / 0${totalScenes}`}
               </span>
+              <div
+                style={{
+                  height: 1.5,
+                  flex: 1,
+                  maxWidth: 160,
+                  background: `linear-gradient(90deg, ${primary}99, transparent)`,
+                }}
+              />
             </div>
 
             <KineticWordStream
               text={scene.headline}
               highlightWords={scene.highlight_words || []}
               accentColor={primary}
-              accentGlow={`${primary}66`}
+              accentGlow={`${primary}55`}
               startFrame={4}
               stepFrames={4}
-              fontSize={64}
+              fontSize={66}
               fontFamily="'Bricolage Grotesque', sans-serif"
               align="left"
               color={PALETTE.textMain}
-              lineHeight={1.08}
-            />
-
-            <KineticAccentBar
-              color={primary}
-              secondaryColor={secondary}
-              startFrame={8}
-              width={180}
-              height={5}
+              lineHeight={1.06}
             />
 
             <MaskedLineReveal startFrame={10} durationFrames={22}>
@@ -590,7 +804,7 @@ const SceneBeat: React.FC<{
                 style={{
                   margin: 0,
                   fontFamily: "'Plus Jakarta Sans', sans-serif",
-                  fontSize: 30,
+                  fontSize: 29,
                   fontWeight: 500,
                   color: PALETTE.slateLight,
                   lineHeight: 1.32,
@@ -601,7 +815,7 @@ const SceneBeat: React.FC<{
             </MaskedLineReveal>
           </div>
 
-          {/* Mandatory Beat Visual — centered cleanly in mid-stage, well above subtitle pill */}
+          {/* Dedicated Hero Visual Stage */}
           <div
             style={{
               flex: 1,
@@ -616,130 +830,9 @@ const SceneBeat: React.FC<{
         </div>
       </CameraRig>
 
-      <LightSweepOverlay color={primary} startFrame={2} durationFrames={20} />
+      <LightSweepOverlay color={primary} startFrame={2} durationFrames={18} />
     </AbsoluteFill>
   );
-};
-
-const buildBuddyCues = (
-  timedScenes: Array<{ scene: SceneItem; from: number; dur: number }>,
-): BuddyCue[] => {
-  const cues: BuddyCue[] = [
-    {
-      frame: 0,
-      x: 688,
-      y: 1557,
-      size: 118,
-      pose: "stand",
-      mood: "excited",
-      lookX: -0.5,
-      zIndex: 42,
-    },
-  ];
-
-  timedScenes.forEach(({ scene, from, dur }, idx) => {
-    const enterCueFrame = idx === 0 ? from + Math.min(24, Math.max(12, Math.round(dur * 0.2))) : from + 6;
-    const reactFrame = from + Math.min(44, Math.max(20, Math.round(dur * 0.45)));
-    const isLast = idx === timedScenes.length - 1;
-
-    if (scene.visual_type === "phone") {
-      cues.push({
-        frame: enterCueFrame,
-        x: 42,
-        y: 860,
-        size: 142,
-        pose: "peek-left",
-        mood: "curious",
-        lookX: 1,
-        lookY: 0.1,
-      });
-      cues.push({
-        frame: reactFrame,
-        x: 42,
-        y: 850,
-        size: 146,
-        pose: "peek-left",
-        mood: "happy",
-        lookX: 1,
-        lookY: 0.25,
-      });
-    } else if (scene.visual_type === "laptop") {
-      // Centered laptop top bezel sits ~675px from top inside the mid-stage flex container
-      cues.push({
-        frame: enterCueFrame,
-        x: 780,
-        y: 642,
-        size: 140,
-        pose: "peek-behind-top",
-        mood: "curious",
-        lookX: -0.5,
-        lookY: 0.85,
-        zIndex: 15,
-      });
-      cues.push({
-        frame: reactFrame,
-        x: 780,
-        y: 638,
-        size: 144,
-        pose: "peek-behind-top",
-        mood: "excited",
-        lookX: -0.35,
-        lookY: 0.7,
-        zIndex: 15,
-      });
-    } else {
-      const mod = idx % 3;
-      if (mod === 0) {
-        cues.push({
-          frame: enterCueFrame,
-          x: 1038,
-          y: 560,
-          size: 144,
-          pose: "peek-right",
-          mood: "peek",
-          lookX: -1,
-          lookY: 0.25,
-        });
-      } else if (mod === 1) {
-        cues.push({
-          frame: enterCueFrame,
-          x: 42,
-          y: 640,
-          size: 142,
-          pose: "peek-left",
-          mood: "curious",
-          lookX: 1,
-          lookY: 0.35,
-        });
-      } else {
-        cues.push({
-          frame: enterCueFrame,
-          x: 1038,
-          y: 680,
-          size: 142,
-          pose: "peek-right",
-          mood: "happy",
-          lookX: -1,
-          lookY: 0.2,
-        });
-      }
-    }
-
-    if (isLast) {
-      cues.push({
-        frame: from + Math.max(30, Math.round(dur * 0.65)),
-        x: 392,
-        y: 1557,
-        size: 118,
-        pose: "stand",
-        mood: "happy",
-        lookX: 0.5,
-        zIndex: 42,
-      });
-    }
-  });
-
-  return cues;
 };
 
 export const AutoVideo: React.FC<AutoVideoProps> = ({ episode }) => {
@@ -749,7 +842,6 @@ export const AutoVideo: React.FC<AutoVideoProps> = ({ episode }) => {
   const coverIntroFrames = Math.max(0, Math.min(15, Math.round(episode.cover_intro_frames ?? 8)));
   const contentFrames = Math.max(45, durationInFrames - coverIntroFrames);
 
-  // Compute contiguous frame ranges after opening cover bumper so there are never black gaps
   let cursor = coverIntroFrames;
   const timedScenes = scenes.map((scene, idx) => {
     const isLast = idx === scenes.length - 1;
@@ -760,10 +852,18 @@ export const AutoVideo: React.FC<AutoVideoProps> = ({ episode }) => {
     return { scene, from, dur };
   });
 
-  const buddyCues = buildBuddyCues(timedScenes);
   const captionLines =
     episode.caption_lines && episode.caption_lines.length > 0
-      ? episode.caption_lines
+      ? episode.caption_lines.map((line) => ({
+          ...line,
+          startFrame: line.startFrame + coverIntroFrames,
+          endFrame: line.endFrame + coverIntroFrames,
+          tokens: line.tokens.map((tok) => ({
+            ...tok,
+            startFrame: tok.startFrame + coverIntroFrames,
+            endFrame: tok.endFrame + coverIntroFrames,
+          })),
+        }))
       : timedScenes.flatMap(({ scene, from, dur }) =>
           buildAutoCaptionLines(
             scene.subtitle_text || scene.subline || "",
@@ -774,21 +874,31 @@ export const AutoVideo: React.FC<AutoVideoProps> = ({ episode }) => {
         );
 
   return (
-    <AbsoluteFill style={{ backgroundColor: PALETTE.bgDeep }}>
+    <AbsoluteFill
+      style={{
+        background: `linear-gradient(175deg, ${PALETTE.bgDeep} 0%, ${PALETTE.bgStage} 48%, #07080D 100%)`,
+      }}
+    >
       <FontStyles />
-      <AtmosphereLayer
-        primaryColor={PALETTE.violet}
-        secondaryColor={PALETTE.cyan}
-        bgDeep={PALETTE.bgDeep}
+
+      {/* Clean single atmospheric key glow (replaces old noisy multi-layer backdrop) */}
+      <AbsoluteFill
+        style={{
+          background:
+            "radial-gradient(ellipse 72% 48% at 50% 42%, rgba(150, 53, 218, 0.20) 0%, rgba(105, 10, 174, 0.09) 46%, transparent 78%)",
+          pointerEvents: "none",
+        }}
       />
 
       {episode.has_voiceover !== false && (
         <>
           <Audio src={staticFile("audio/bgm.mp3")} volume={0.14} loop />
-          <Audio
-            src={staticFile(episode.voiceover_file || "audio/vo_motion.mp3")}
-            volume={1.0}
-          />
+          <Sequence from={coverIntroFrames}>
+            <Audio
+              src={staticFile(episode.voiceover_file || "audio/vo_motion.mp3")}
+              volume={1.0}
+            />
+          </Sequence>
         </>
       )}
 
@@ -826,7 +936,7 @@ export const AutoVideo: React.FC<AutoVideoProps> = ({ episode }) => {
         fontSizePx={34}
       />
 
-      {/* Mandatory @zamallrock Glass Pill Watermark (9:16 Safe-Zone bottom: 330px) */}
+      {/* @zamallrock Glass Pill Watermark (9:16 Safe-Zone bottom: 330px) */}
       <div
         style={{
           position: "absolute",
@@ -841,12 +951,9 @@ export const AutoVideo: React.FC<AutoVideoProps> = ({ episode }) => {
       >
         <Img
           src={staticFile("credit/badge-zamallrock-glass.png")}
-          style={{ width: 180, opacity: 0.9 }}
+          style={{ width: 180, opacity: 0.92 }}
         />
       </div>
-
-      {/* Mandatory Roaming Robot ZR Mascot Companion */}
-      <RobotZRBuddy cues={buddyCues} is9x16SafeZone size={118} />
     </AbsoluteFill>
   );
 };

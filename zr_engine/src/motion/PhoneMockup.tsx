@@ -3,11 +3,8 @@ import { interpolate, spring, useCurrentFrame, useVideoConfig } from "remotion";
 import { EASE, SPRING, microFloat, progressBetween } from "../shared/easing";
 
 export interface TapCue {
-  /** Relative frame inside the Sequence when the finger tap hits */
   frame: number;
-  /** X coordinate inside screen (% of screen width, 0..100) */
   xPct: number;
-  /** Y coordinate inside screen (% of screen height, 0..100) */
   yPct: number;
   color?: string;
 }
@@ -29,23 +26,24 @@ export interface PhoneMockupProps {
 }
 
 /**
- * 2.5D Smartphone Screen Mockup:
- * - Required whenever a scene explains HP / smartphone settings, apps, or mobile steps
- * - Frame-deterministic perspective entrance + gentle 3D buoyancy float
- * - Authentic status bar, Dynamic Island / Android punch-hole camera, glass sweep & TapRipple cues
+ * 3D Editorial Flagship Smartphone Mockup:
+ * - Natural 3/4 perspective tilt (never a flat rectangle)
+ * - Solid brushed titanium side-depth edge dynamically tracking rotY
+ * - Continuous multi-axis organic gyro sway (4.8s, 6.3s, 7.9s)
+ * - Tactile physical press-recoil on TapCue + 2-ring luminous ripple + reactive shadow
  */
 export const PhoneMockup: React.FC<PhoneMockupProps> = ({
   children,
   width = 430,
   height = 840,
   startFrame = 6,
-  tiltDirection = "left",
-  restingTiltDeg = 0,
-  accentColor = "#A78BFA",
+  tiltDirection = "right",
+  restingTiltDeg = -9,
+  accentColor = "#C084FC",
   secondaryColor = "#22D3EE",
-  screenBg = "#090D1D",
+  screenBg = "#090B12",
   statusTime = "09:41",
-  notchStyle = "punch",
+  notchStyle = "island",
   tapCues = [],
   style,
 }) => {
@@ -53,102 +51,200 @@ export const PhoneMockup: React.FC<PhoneMockupProps> = ({
   const { fps } = useVideoConfig();
 
   const localF = Math.max(0, frame - startFrame);
-  const enterP = spring({ frame: localF, fps, config: SPRING.snappy });
+  const enterP = spring({ frame: localF, fps, config: SPRING.silk });
 
-  const opacity = interpolate(enterP, [0, 0.35], [0, 1], {
+  const opacity = interpolate(enterP, [0, 0.36], [0, 1], {
     extrapolateLeft: "clamp",
     extrapolateRight: "clamp",
   });
-  const scale = interpolate(enterP, [0, 1], [0.86, 1]);
-  const ty = interpolate(enterP, [0, 1], [76, 0]);
-  const rotX =
+  const baseScale = interpolate(enterP, [0, 1], [0.87, 1], {
+    extrapolateLeft: "clamp",
+    extrapolateRight: "clamp",
+  });
+  const ty = interpolate(enterP, [0, 1], [68, 0], {
+    extrapolateLeft: "clamp",
+    extrapolateRight: "clamp",
+  });
+
+  const baseRotX =
     tiltDirection === "none"
       ? 0
-      : tiltDirection === "up"
-        ? interpolate(enterP, [0, 1], [18, 2])
-        : interpolate(enterP, [0, 1], [10, 2]);
-  const rotY =
+      : interpolate(enterP, [0, 1], [15, 4.2], {
+          extrapolateLeft: "clamp",
+          extrapolateRight: "clamp",
+        });
+  const baseRotY =
     tiltDirection === "left"
-      ? interpolate(enterP, [0, 1], [-18, restingTiltDeg])
+      ? interpolate(enterP, [0, 1], [-28, restingTiltDeg], {
+          extrapolateLeft: "clamp",
+          extrapolateRight: "clamp",
+        })
       : tiltDirection === "right"
-        ? interpolate(enterP, [0, 1], [18, restingTiltDeg])
+        ? interpolate(enterP, [0, 1], [28, restingTiltDeg], {
+            extrapolateLeft: "clamp",
+            extrapolateRight: "clamp",
+          })
         : restingTiltDeg;
+  const baseRotZ = restingTiltDeg === 0 ? 0 : restingTiltDeg < 0 ? -1.4 : 1.4;
 
-  const hoverY = microFloat(frame, fps, 5, 4.8, 0.4) * Math.min(1, enterP);
+  // Multi-axis living gyro sway so device feels suspended in air
+  const settleMix = Math.min(1, Math.max(0, enterP));
+  const hoverY = microFloat(frame, fps, 8, 4.8, 0.3) * settleMix;
+  const swayRotY = microFloat(frame, fps, 2.8, 6.3, 1.0) * settleMix;
+  const swayRotX = microFloat(frame, fps, 1.5, 7.9, 2.1) * settleMix;
+  const swayRotZ = microFloat(frame, fps, 0.7, 5.6, 0.7) * settleMix;
 
-  // Subtle diagonal glass sweep across phone display
-  const glintP = progressBetween(frame, startFrame + 16, 38, EASE.whipInOut);
-  const glintX = interpolate(glintP, [0, 1], [-140, 240]);
-  const glintOpacity = interpolate(glintP, [0, 0.25, 0.75, 1], [0, 0.22, 0.22, 0]);
+  // Tactile micro-recoil when finger taps screen
+  let pressTiltX = 0;
+  let pressTiltY = 0;
+  let pressScaleDelta = 0;
+  for (const cue of tapCues) {
+    const dt = frame - cue.frame;
+    if (dt >= 0 && dt <= 24) {
+      const imp = spring({
+        frame: dt,
+        fps,
+        config: { damping: 14, stiffness: 260, mass: 0.65 },
+      });
+      const decay = interpolate(dt, [0, 5, 24], [0, 1, 0], {
+        extrapolateLeft: "clamp",
+        extrapolateRight: "clamp",
+        easing: EASE.expoOut,
+      });
+      const nx = (cue.xPct - 50) / 50;
+      const ny = (cue.yPct - 50) / 50;
+      const kick = decay * Math.min(1, imp);
+      pressTiltY += nx * 4.2 * kick;
+      pressTiltX -= ny * 3.6 * kick;
+      pressScaleDelta -= 0.016 * kick;
+    }
+  }
+
+  const finalRotX = baseRotX + swayRotX + pressTiltX;
+  const finalRotY = baseRotY + swayRotY + pressTiltY;
+  const finalRotZ = baseRotZ + swayRotZ;
+  const finalScale = Math.max(0.84, baseScale + pressScaleDelta);
+
+  // Real 3D metallic edge thickness proportional to rotY
+  const edgeX = Math.max(-11, Math.min(11, -finalRotY * 0.78));
+
+  // Floor contact shadow tracks hover height & angle
+  const shadowScale = interpolate(hoverY, [-8, 8], [0.9, 1.06], {
+    extrapolateLeft: "clamp",
+    extrapolateRight: "clamp",
+  });
+  const shadowOpacity = interpolate(hoverY, [-8, 8], [0.42, 0.68], {
+    extrapolateLeft: "clamp",
+    extrapolateRight: "clamp",
+  });
+
+  // Angle-coupled diagonal glass reflection sweep
+  const glintP = progressBetween(frame, startFrame + 12, 46, EASE.whipInOut);
+  const glintX =
+    interpolate(glintP, [0, 1], [-145, 245], {
+      extrapolateLeft: "clamp",
+      extrapolateRight: "clamp",
+    }) +
+    finalRotY * 2.4;
+  const glintOpacity = interpolate(glintP, [0, 0.25, 0.72, 1], [0, 0.24, 0.2, 0], {
+    extrapolateLeft: "clamp",
+    extrapolateRight: "clamp",
+  });
 
   return (
     <div
       style={{
-        perspective: 1300,
+        perspective: 1350,
         opacity,
+        position: "relative",
         display: "flex",
+        flexDirection: "column",
         justifyContent: "center",
         alignItems: "center",
         ...style,
       }}
     >
-      {/* Outer titanium/aluminum chassis */}
+      {/* Reactive floor shadow */}
+      <div
+        style={{
+          position: "absolute",
+          bottom: -26,
+          width: width * 0.82,
+          height: 30,
+          borderRadius: "50%",
+          background:
+            "radial-gradient(ellipse at center, rgba(0,0,0,0.88) 0%, rgba(105,10,174,0.28) 46%, transparent 76%)",
+          transform: `scale(${(shadowScale * finalScale).toFixed(3)}) translateX(${(finalRotY * 1.6).toFixed(1)}px)`,
+          opacity: shadowOpacity * opacity,
+          pointerEvents: "none",
+          filter: "blur(10px)",
+        }}
+      />
+
+      {/* Titanium chassis */}
       <div
         style={{
           position: "relative",
           width,
           height,
-          borderRadius: 52,
-          padding: 12,
-          background: `linear-gradient(145deg, #272E47 0%, #121728 48%, #0B0E1A 100%)`,
-          border: `1.5px solid ${accentColor}55`,
-          boxShadow: `0 34px 72px rgba(0, 0, 0, 0.72), 0 0 42px ${accentColor}28, 0 0 24px ${secondaryColor}18, inset 0 1px 1px rgba(255, 255, 255, 0.22)`,
-          transform: `translate3d(0, ${(ty + hoverY).toFixed(2)}px, 0) scale(${scale.toFixed(4)}) rotateX(${rotX.toFixed(2)}deg) rotateY(${rotY.toFixed(2)}deg)`,
+          borderRadius: 54,
+          padding: 10,
+          background: "linear-gradient(148deg, #4B5268 0%, #1B1E2B 38%, #0C0E16 100%)",
+          border: `1.5px solid rgba(226, 232, 240, 0.22)`,
+          boxShadow: [
+            `${(edgeX * 0.45).toFixed(1)}px 2px 0 #31364A`,
+            `${(edgeX * 0.85).toFixed(1)}px 4px 0 #1C202E`,
+            `${edgeX.toFixed(1)}px 5px 0 #0A0C12`,
+            "0 38px 80px rgba(0, 0, 0, 0.78)",
+            `0 0 46px ${accentColor}22`,
+            "inset 0 1.5px 1.5px rgba(255, 255, 255, 0.34)",
+          ].join(", "),
+          transform: `translate3d(0, ${(ty + hoverY).toFixed(2)}px, 0) scale(${finalScale.toFixed(4)}) rotateX(${finalRotX.toFixed(2)}deg) rotateY(${finalRotY.toFixed(2)}deg) rotateZ(${finalRotZ.toFixed(2)}deg)`,
           transformStyle: "preserve-3d",
         }}
       >
-        {/* Hardware side buttons */}
+        {/* Minimal brushed metal side buttons */}
         <div
           style={{
             position: "absolute",
-            right: -4,
-            top: 165,
-            width: 4,
-            height: 76,
-            borderRadius: "0 4px 4px 0",
-            backgroundColor: "#334155",
+            right: -3,
+            top: 156,
+            width: 3,
+            height: 74,
+            borderRadius: "0 3px 3px 0",
+            background: "linear-gradient(180deg, #64748B 0%, #272D3D 100%)",
           }}
         />
         <div
           style={{
             position: "absolute",
-            left: -4,
-            top: 140,
-            width: 4,
-            height: 54,
-            borderRadius: "4px 0 0 4px",
-            backgroundColor: "#334155",
+            left: -3,
+            top: 126,
+            width: 3,
+            height: 46,
+            borderRadius: "3px 0 0 3px",
+            background: "linear-gradient(180deg, #64748B 0%, #272D3D 100%)",
           }}
         />
         <div
           style={{
             position: "absolute",
-            left: -4,
-            top: 210,
-            width: 4,
-            height: 54,
-            borderRadius: "4px 0 0 4px",
-            backgroundColor: "#334155",
+            left: -3,
+            top: 186,
+            width: 3,
+            height: 46,
+            borderRadius: "3px 0 0 3px",
+            background: "linear-gradient(180deg, #64748B 0%, #272D3D 100%)",
           }}
         />
 
-        {/* Inner active AMOLED screen */}
+        {/* Active AMOLED display */}
         <div
           style={{
             position: "relative",
             width: "100%",
             height: "100%",
-            borderRadius: 42,
+            borderRadius: 45,
             backgroundColor: screenBg,
             overflow: "hidden",
             border: "1px solid rgba(255,255,255,0.08)",
@@ -156,10 +252,10 @@ export const PhoneMockup: React.FC<PhoneMockupProps> = ({
             flexDirection: "column",
           }}
         >
-          {/* Authentic status bar */}
+          {/* Minimal status bar */}
           <div
             style={{
-              height: 44,
+              height: 46,
               padding: "10px 24px 0 24px",
               display: "flex",
               alignItems: "center",
@@ -171,17 +267,15 @@ export const PhoneMockup: React.FC<PhoneMockupProps> = ({
           >
             <span
               style={{
-                fontFamily: "system-ui, sans-serif",
+                fontFamily: "'Plus Jakarta Sans', system-ui, sans-serif",
                 fontSize: 15,
                 fontWeight: 700,
                 color: "#F8FAFC",
-                letterSpacing: "0.02em",
               }}
             >
               {statusTime}
             </span>
 
-            {/* Camera cutout */}
             {notchStyle === "island" ? (
               <div
                 style={{
@@ -189,11 +283,11 @@ export const PhoneMockup: React.FC<PhoneMockupProps> = ({
                   left: "50%",
                   top: 12,
                   transform: "translateX(-50%)",
-                  width: 96,
-                  height: 24,
+                  width: 98,
+                  height: 25,
                   borderRadius: 999,
-                  backgroundColor: "#02040A",
-                  border: "1px solid rgba(255,255,255,0.08)",
+                  backgroundColor: "#020307",
+                  border: "1px solid rgba(255,255,255,0.07)",
                 }}
               />
             ) : (
@@ -203,29 +297,19 @@ export const PhoneMockup: React.FC<PhoneMockupProps> = ({
                   left: "50%",
                   top: 14,
                   transform: "translateX(-50%)",
-                  width: 16,
-                  height: 16,
+                  width: 14,
+                  height: 14,
                   borderRadius: "50%",
-                  backgroundColor: "#02040A",
-                  border: "1.5px solid #1E293B",
-                  boxShadow: "inset 0 0 4px rgba(56,189,248,0.35)",
+                  backgroundColor: "#020307",
+                  border: "1.5px solid #262C40",
                 }}
               />
             )}
 
-            {/* Signal + Wi-Fi + Battery indicator */}
             <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
               <div style={{ display: "flex", alignItems: "flex-end", gap: 2, height: 11 }}>
                 {[5, 7, 9, 11].map((h, i) => (
-                  <div
-                    key={i}
-                    style={{
-                      width: 2.5,
-                      height: h,
-                      borderRadius: 1,
-                      backgroundColor: "#E2E8F0",
-                    }}
-                  />
+                  <div key={i} style={{ width: 2.5, height: h, borderRadius: 1, backgroundColor: "#E2E8F0" }} />
                 ))}
               </div>
               <div
@@ -239,66 +323,35 @@ export const PhoneMockup: React.FC<PhoneMockupProps> = ({
                   alignItems: "center",
                 }}
               >
-                <div
-                  style={{
-                    width: "82%",
-                    height: "100%",
-                    borderRadius: 1.5,
-                    backgroundColor: secondaryColor,
-                  }}
-                />
+                <div style={{ width: "86%", height: "100%", borderRadius: 1.5, backgroundColor: secondaryColor }} />
               </div>
             </div>
           </div>
 
-          {/* Screen app content */}
-          <div
-            style={{
-              position: "relative",
-              flex: 1,
-              overflow: "hidden",
-              display: "flex",
-              flexDirection: "column",
-            }}
-          >
+          <div style={{ position: "relative", flex: 1, overflow: "hidden", display: "flex", flexDirection: "column" }}>
             {children}
           </div>
 
-          {/* Home gesture bar */}
-          <div
-            style={{
-              height: 20,
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              flexShrink: 0,
-              zIndex: 5,
-            }}
-          >
-            <div
-              style={{
-                width: 110,
-                height: 4,
-                borderRadius: 999,
-                backgroundColor: "rgba(248,250,252,0.32)",
-              }}
-            />
+          {/* Gesture bar */}
+          <div style={{ height: 20, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0, zIndex: 5 }}>
+            <div style={{ width: 108, height: 4, borderRadius: 999, backgroundColor: "rgba(248,250,252,0.3)" }} />
           </div>
 
-          {/* Interactive TapRipple overlays */}
+          {/* Dual-ring luminous TapRipple overlays */}
           {tapCues.map((cue, idx) => {
             const elapsed = frame - cue.frame;
-            if (elapsed < 0 || elapsed > 26) return null;
-            const p = interpolate(elapsed, [0, 26], [0, 1], {
+            if (elapsed < 0 || elapsed > 28) return null;
+            const p = interpolate(elapsed, [0, 28], [0, 1], {
               extrapolateLeft: "clamp",
               extrapolateRight: "clamp",
               easing: EASE.expoOut,
             });
-            const tapColor = cue.color || "#FBBF24";
-            const ringScale = interpolate(p, [0, 1], [0.4, 2.3]);
-            const ringOpacity = interpolate(p, [0, 0.25, 1], [0, 0.85, 0]);
-            const dotScale = interpolate(p, [0, 0.2, 1], [0.7, 1.15, 0.5]);
-
+            const p2 = interpolate(elapsed, [3, 28], [0, 1], {
+              extrapolateLeft: "clamp",
+              extrapolateRight: "clamp",
+              easing: EASE.expoOut,
+            });
+            const tapColor = cue.color || accentColor;
             return (
               <div
                 key={`tap-${idx}`}
@@ -313,13 +366,19 @@ export const PhoneMockup: React.FC<PhoneMockupProps> = ({
               >
                 <div
                   style={{
-                    width: 44,
-                    height: 44,
+                    width: 48,
+                    height: 48,
                     borderRadius: "50%",
-                    border: `3px solid ${tapColor}`,
-                    backgroundColor: `${tapColor}24`,
-                    transform: `scale(${ringScale.toFixed(3)})`,
-                    opacity: ringOpacity,
+                    border: `2.5px solid ${tapColor}`,
+                    backgroundColor: `${tapColor}22`,
+                    transform: `scale(${interpolate(p, [0, 1], [0.35, 2.35], {
+                      extrapolateLeft: "clamp",
+                      extrapolateRight: "clamp",
+                    }).toFixed(3)})`,
+                    opacity: interpolate(p, [0, 0.2, 1], [0, 0.9, 0], {
+                      extrapolateLeft: "clamp",
+                      extrapolateRight: "clamp",
+                    }),
                   }}
                 />
                 <div
@@ -327,30 +386,54 @@ export const PhoneMockup: React.FC<PhoneMockupProps> = ({
                     position: "absolute",
                     left: "50%",
                     top: "50%",
-                    width: 14,
-                    height: 14,
+                    width: 42,
+                    height: 42,
                     borderRadius: "50%",
-                    backgroundColor: tapColor,
+                    border: `2px solid ${tapColor}`,
+                    transform: `translate(-50%, -50%) scale(${interpolate(p2, [0, 1], [0.35, 1.85], {
+                      extrapolateLeft: "clamp",
+                      extrapolateRight: "clamp",
+                    }).toFixed(3)})`,
+                    opacity: interpolate(p2, [0, 0.2, 1], [0, 0.62, 0], {
+                      extrapolateLeft: "clamp",
+                      extrapolateRight: "clamp",
+                    }),
+                  }}
+                />
+                <div
+                  style={{
+                    position: "absolute",
+                    left: "50%",
+                    top: "50%",
+                    width: 13,
+                    height: 13,
+                    borderRadius: "50%",
+                    backgroundColor: "#FFFFFF",
                     boxShadow: `0 0 14px ${tapColor}`,
-                    transform: `translate(-50%, -50%) scale(${dotScale.toFixed(3)})`,
-                    opacity: ringOpacity,
+                    transform: `translate(-50%, -50%) scale(${interpolate(p, [0, 0.18, 1], [0.65, 1.15, 0.4], {
+                      extrapolateLeft: "clamp",
+                      extrapolateRight: "clamp",
+                    }).toFixed(3)})`,
+                    opacity: interpolate(p, [0, 0.2, 1], [0, 0.95, 0], {
+                      extrapolateLeft: "clamp",
+                      extrapolateRight: "clamp",
+                    }),
                   }}
                 />
               </div>
             );
           })}
 
-          {/* Glass reflection sweep */}
+          {/* Dynamic diagonal glass sheen */}
           <div
             style={{
               position: "absolute",
               top: "-30%",
-              left: `${glintX}%`,
+              left: `${glintX.toFixed(1)}%`,
               width: "40%",
               height: "160%",
               transform: "rotate(22deg)",
-              background:
-                "linear-gradient(90deg, transparent 0%, rgba(255,255,255,0.22) 50%, transparent 100%)",
+              background: "linear-gradient(90deg, transparent 0%, rgba(255,255,255,0.22) 50%, transparent 100%)",
               opacity: glintOpacity,
               pointerEvents: "none",
               zIndex: 15,

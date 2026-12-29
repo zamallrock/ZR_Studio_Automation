@@ -2,6 +2,7 @@
 // Minimal Chrome DevTools Protocol bridge for environments without Playwright (e.g. Android ARM64).
 import { spawn } from "child_process";
 import fs from "fs";
+import os from "os";
 import path from "path";
 
 const args = process.argv.slice(2);
@@ -11,7 +12,7 @@ const getArg = (flag, def = "") => {
 };
 
 const url = getArg("--url");
-const chromeBin = getArg("--chrome", "/data/user/0/com.agy/files/runtime/bin/chrome");
+const chromeBin = getArg("--chrome", process.env.CHROME_PATH || "chromium");
 const width = parseInt(getArg("--width", "1080"), 10);
 const height = parseInt(getArg("--height", "1920"), 10);
 const framesJson = getArg("--frames-json");
@@ -26,7 +27,7 @@ if (!url) {
   process.exit(1);
 }
 
-const userDataDir = `/data/user/0/com.agy/files/usr/tmp/cdp-anim-${process.pid}`;
+const userDataDir = path.join(os.tmpdir(), `cdp-anim-${process.pid}`);
 fs.mkdirSync(userDataDir, { recursive: true });
 
 const chrome = spawn(
