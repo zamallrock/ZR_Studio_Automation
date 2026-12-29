@@ -15,22 +15,22 @@ ATURAN WAJIB ZERO-ERROR & TELEGRAM:
 
 1. PERSIAPAN & ATURAN
    - Jalankan `git pull origin main`.
-   - Baca `AGENTS.md`, `.agents/rules/remotion.md`, `.agents/skills/zr-motion/SKILL.md`, `references/art-direction.md`, `references/motion-primitives.md`, dan `content/motion/history.json`.
-   - Pastikan `ffmpeg`, dependensi Python (`pip install -r requirements.txt`), dan engine render (`cd zr_engine && npm install && npx remotion browser ensure`) tersedia. Jika ada dependensi yang kurang, install dan verifikasi sampai siap tanpa error.
+   - Baca `AGENTS.md`, `.agents/rules/remotion.md`, `.agents/skills/antislop/modules/copywriting/SKILL.md`, `.agents/skills/zr-motion/SKILL.md`, `.agents/skills/zr-motion/references/art-direction.md`, `.agents/skills/zr-motion/references/motion-primitives.md`, dan `content/motion/history.json`.
+   - Pastikan `ffmpeg`, dependensi Python (`python3 -m pip install -r requirements.txt`), dan engine render (`cd zr_engine && (npm ci --no-audit --no-fund || npm install --no-audit --no-fund) && npx remotion browser ensure`) tersedia. Jika ada dependensi yang kurang, install dan verifikasi sampai siap tanpa error.
    - Patuhi batas jalur: gunakan hanya folder `content/motion/`, skill `zr-motion`, dan kode di `zr_engine/src/motion/`. Jangan menyentuh jalur `content/animation/`.
 
 2. RISET TOPIK AI TERBARU & NASKAH (ANTI-DUPLIKAT)
    - Cari 1 topik terbaru dan faktual seputar AI, AI Agent, agent skill, plugin AI, MCP, atau perkembangan teknologi AI yang belum pernah dibahas di `content/motion/history.json`.
-   - Tulis naskah narasi Bahasa Indonesia santai bergaya kreator ("kamu", "bikin", "pakai", "biar nggak"), kalimat pendek 6-14 kata, total 100-135 kata (target durasi ideal 35-48 detik, wajib di bawah 58 detik). Jangan mengarang angka atau statistik tanpa sumber nyata.
-   - Simpan data lengkap ke `zr_engine/public/data/motion_episode.json` berisi `date`, `topic`, `hook_badge`, `voiceover_script`, 5 `scenes`, `thumbnail` (`kicker`, `headline` singkat 3-5 kata, `highlight_words`, `robot_mood` pilih dari `"smirk"` (default) | `"starry"` | `"wink"` | `"giggle"` | `"curious"` | `"mindblown"` | `"happy"`), serta `captions` (`youtube_title` maks 98 karakter termasuk 3-4 hashtag seperti `#Shorts #AI`, `youtube_description`, `youtube_tags`, `tiktok`, `instagram`, `facebook`).
+   - Tulis naskah narasi Bahasa Indonesia santai bergaya kreator ("kamu", "bikin", "pakai", "biar nggak"), kalimat pendek 6-14 kata, total 100-135 kata (target durasi ideal 35-48 detik, wajib 15-57.5 detik untuk audio agar total video dengan cover intro tetap di bawah 59.5 detik). Jangan mengarang angka atau statistik tanpa sumber nyata.
+   - Simpan data lengkap ke `zr_engine/public/data/motion_episode.json` berisi `date`, `topic`, `hook_badge`, `voiceover_script`, 5 `scenes` (tiap item wajib memiliki `id`, `headline`, `subline`, `visual_type` `"phone" | "laptop" | "diagram"`, `accent` `"violet" | "cyan" | "amber"`, `ui_title`, `ui_items`, `weight`; opsional `highlight_words`, `terminal_command`, `phone_action_label`, `sfx`), `thumbnail` (`kicker`, `headline` singkat 3-5 kata, `highlight_words`, `robot_mood` pilih dari `"smirk"` (default) | `"starry"` | `"wink"` | `"giggle"` | `"curious"` | `"mindblown"` | `"happy"`), serta `captions` (`youtube_title` maks 98 karakter termasuk 3-4 hashtag seperti `#Shorts #AI`, `youtube_description`, `youtube_tags`, `tiktok`, `instagram`, `facebook`).
 
 3. VOICEOVER GEMINI TTS CHARON (TANPA EDGE-TTS)
-   - Jalankan `python tools/build_voiceover.py --mode motion`.
+   - Jalankan `python3 tools/build_voiceover.py --mode motion`.
    - ATURAN KETAT: Jangan pernah fallback ke `edge-tts`. Jika semua Gemini API key limit, `build_voiceover.py` otomatis mengirim notif ke Telegram dan menunggu user membalas API key baru (`AIza...`) atau ketik `lanjut` hingga 15 menit lalu langsung menyambung proses. Jika waktu tunggu habis (`exit code 42`), jangan batalkan tugas: simpan semua progres `motion_episode.json`, minta user mengganti API key di chat, lalu lanjutkan dari tahap ini begitu user membalas.
-   - Jika durasi audio di bawah 15 detik atau di atas 57.5 detik, sesuaikan panjang naskah lalu jalankan ulang `python tools/build_voiceover.py --mode motion` sampai masuk rentang aman.
+   - Jika durasi audio di bawah 15 detik atau di atas 57.5 detik, sesuaikan panjang naskah lalu jalankan ulang `python3 tools/build_voiceover.py --mode motion` sampai masuk rentang aman.
 
 4. RENDER AUTO-THUMBNAIL ROBOT ZR, QA STILL & VIDEO 9:16
-   - Perbarui visual di `zr_engine/src/motion/` bila topik membutuhkan ilustrasi khusus, tetap mengikuti standar ZR Motion (palet ZR Obsidian `#0E0F16` + `#690AAE`/`#9635DA` + aksen Cyan/Amber, 9:16 Safe-Zone, visual wajib per beat via `PhoneMockup`/`LaptopMockup`/diagram, `SceneCaptions` dark pill `#C084FC` sinkron `caption_lines`, `<RobotZRBuddy />`, dan `badge-zamallrock-glass.png`).
+   - Perbarui visual di `zr_engine/src/motion/` bila topik membutuhkan ilustrasi khusus, tetap mengikuti standar ZR Motion (palet ZR Obsidian `#0E0F16` + `#690AAE`/`#9635DA` + aksen Cyan/Amber, 9:16 Safe-Zone, visual wajib per beat via `PhoneMockup`/`LaptopMockup`/diagram, `SceneCaptions` dark pill `#C084FC` sinkron `caption_lines`, `<RobotZRAnimated />` dengan aset resmi `public/robot/{robot-smirk,robot-desk-work,robot-desk-think}.webp`, `cover_intro_frames` default `8` frame cover `AutoThumbnail` di awal video sehingga `qa.png --frame=45` masuk scene pertama, dan `badge-zamallrock-glass.png`).
    - Pastikan `mkdir -p out/motion`, simpan props `{"episode": <isi motion_episode.json>}` ke `out/motion/remotion_props.json`, lalu jalankan dari folder `zr_engine/`:
      * `npx remotion still AutoThumbnail ../out/motion/thumbnail.jpg --image-format=jpeg --jpeg-quality=92 --props=../out/motion/remotion_props.json`
      * `npx remotion still AutoVideo ../out/motion/qa.png --frame=45 --props=../out/motion/remotion_props.json`
@@ -38,10 +38,10 @@ ATURAN WAJIB ZERO-ERROR & TELEGRAM:
      * `npx remotion render AutoVideo ../out/motion/final.mp4 --image-format=png --crf=15 --x264-preset=medium --codec=h264 --audio-codec=aac --audio-bitrate=192k --pixel-format=yuv420p --color-space=bt709 --props=../out/motion/remotion_props.json`
 
 5. QUALITY GATE SAMPAI ZERO ERROR
-   - Jalankan `python tools/quality_gate.py --mode motion`.
-   - Jika ada 1 saja kegagalan QC (resolusi, fps, durasi, audio, atau black frame), perbaiki penyebabnya dan render ulang sampai `quality_gate.py` mengembalikan `"ok": true` dengan 0 error. Jangan mengirim notif error ke Telegram.
+   - Jalankan `python3 tools/quality_gate.py --mode motion`.
+   - Jika ada 1 saja kegagalan QC (resolusi, fps, durasi, audio, black frame, atau freeze frame dengan `max_freeze_sec: 2.5s`), perbaiki penyebabnya dan render ulang sampai `quality_gate.py` mengembalikan `"ok": true` dengan 0 error. Jangan mengirim notif error ke Telegram.
 
 6. PUBLISH 4 PLATFORM, RIWAYAT & LAPORAN SUKSES TELEGRAM
-   - Jalankan `python tools/publish_all.py --mode motion`. Jika ada kegagalan sementara pada API/upload, perbaiki penyebabnya dan ulangi sampai semua platform aktif berhasil (`ok: true`) dan laporan sukses beserta foto thumbnail terkirim ke Telegram.
-   - Jika `DRY_RUN=false`, jalankan `git add content/motion/history.json && git commit -m "chore(motion): update riwayat video harian" && git push origin main`.
+   - Jalankan `python3 tools/publish_all.py --mode motion`. Jika ada kegagalan sementara pada API/upload, perbaiki penyebabnya dan ulangi sampai semua platform aktif berhasil (`ok: true`) dan laporan sukses beserta foto thumbnail terkirim ke Telegram.
+   - Jika `DRY_RUN=false`, jalankan `git add content/motion/history.json && git commit -m "chore(motion): update riwayat video harian" && git pull --rebase origin main && git push origin main`.
 ```
