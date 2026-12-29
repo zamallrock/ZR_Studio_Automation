@@ -13,13 +13,10 @@ allowed-tools: Read, Write, Edit, Glob, Grep
 
 ## Bundled Modules
 
-All specialized antislop modules are bundled inside `./modules/` in this folder:
-- [code](./modules/code/SKILL.md): code comment hygiene (remove generic AI-slop comments, keep useful ones)
+All specialized antislop modules bundled inside `./modules/` for this video studio:
 - [copywriting](./modules/copywriting/SKILL.md): headlines, tone, CTAs, and anti-AI-writing patterns
-- [human](./modules/human/SKILL.md): contrast, keyboard, focus states, and accessibility (`contrast-check.py`)
-- [layoutmobile](./modules/layoutmobile/SKILL.md): responsive mobile grids, overflow, and tap targets
-- [pixel](./modules/pixel/SKILL.md): 1:1 visual reproduction and measured Design System extraction (`scripts/`)
-- [ui](./modules/ui/SKILL.md): color, layout, components, motion, and Core Web Vitals
+- [human](./modules/human/SKILL.md): contrast and readability (`contrast-check.py`)
+- [ui](./modules/ui/SKILL.md): color, layout, components, and motion
 
 ---
 
