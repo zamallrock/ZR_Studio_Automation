@@ -22,10 +22,6 @@ sys.path.insert(0, str(ROOT))
 
 
 def _install_publish_stubs() -> None:
-    if "boto3" not in sys.modules:
-        boto3 = types.ModuleType("boto3")
-        boto3.client = lambda *a, **kw: None
-        sys.modules["boto3"] = boto3
     if "requests" not in sys.modules:
         requests = types.ModuleType("requests")
 
@@ -84,6 +80,72 @@ class PublishAllTests(unittest.TestCase):
         src = (ROOT / "tools" / "publish_all.py").read_text(encoding="utf-8")
         self.assertIn('"zamallrock/zr-reels-staging"', src)
         self.assertNotIn('"zamallrock/reels-staging"', src)
+
+    def test_publish_instagram_resumable_without_r2(self):
+        class _Resp:
+            def __init__(self, payload=None):
+                self.ok = True
+                self.status_code = 200
+                self.text = ""
+                self._payload = payload or {}
+
+            def json(self):
+                return self._payload
+
+        def _run_case(cover_url):
+            posts = []
+            gets = []
+
+            def fake_post(url, headers=None, data=None, json=None, timeout=60):
+                posts.append((url, dict(headers or {}), data))
+                if url.endswith("/media"):
+                    return _Resp({"id": "cid-1", "uri": "https://rupload.facebook.com/ig-api-upload/v21.0/cid-1"})
+                if "rupload.facebook.com" in url:
+                    return _Resp({"success": True})
+                if url.endswith("/media_publish"):
+                    return _Resp({"id": "mid-1"})
+                raise AssertionError(f"Unexpected POST URL: {url}")
+
+            def fake_get(url, params=None, timeout=30):
+                gets.append((url, dict(params or {})))
+                if url.endswith("/cid-1"):
+                    return _Resp({"status_code": "FINISHED"})
+                if url.endswith("/mid-1"):
+                    return _Resp({"permalink": "https://www.instagram.com/reel/test123/"})
+                raise AssertionError(f"Unexpected GET URL: {url}")
+
+            with tempfile.TemporaryDirectory() as td:
+                vid = Path(td) / "final.mp4"
+                vid.write_bytes(b"fake-mp4-bytes")
+                with (
+                    mock.patch.dict(os.environ, {"META_ACCESS_TOKEN": "meta-tok-test"}, clear=False),
+                    mock.patch.object(publish_all.requests, "post", side_effect=fake_post),
+                    mock.patch.object(publish_all.requests, "get", side_effect=fake_get),
+                ):
+                    result = publish_all.publish_instagram(
+                        vid, "Caption uji", cover_url=cover_url, ig_id="17841400000000000"
+                    )
+            return result, posts, gets
+
+        cover = "https://raw.githubusercontent.com/zamallrock/zr-reels-staging/main/staging/test.jpg"
+        res_cov, posts_cov, _ = _run_case(cover)
+        self.assertEqual(posts_cov[0][2]["upload_type"], "resumable")
+        self.assertEqual(posts_cov[0][2]["cover_url"], cover)
+        self.assertNotIn("thumb_offset", posts_cov[0][2])
+        self.assertIn("rupload.facebook.com", posts_cov[1][0])
+        self.assertTrue(posts_cov[2][0].endswith("/media_publish"))
+        self.assertIn("(+ cover)", res_cov)
+
+        res_no_cov, posts_no_cov, _ = _run_case(None)
+        self.assertEqual(posts_no_cov[0][2]["upload_type"], "resumable")
+        self.assertEqual(posts_no_cov[0][2]["thumb_offset"], "100")
+        self.assertNotIn("cover_url", posts_no_cov[0][2])
+        self.assertNotIn("(+ cover)", res_no_cov)
+
+        for rel in ("tools/publish_all.py", "requirements.txt", ".env.example"):
+            text = (ROOT / rel).read_text(encoding="utf-8")
+            self.assertNotIn("boto3", text, f"unexpected boto3 in {rel}")
+            self.assertNotIn("R2_", text, f"unexpected R2_ in {rel}")
 
     def test_tiktok_chunk_plan_single_and_multi(self):
         mb = 1024 * 1024

@@ -12,11 +12,6 @@ import uuid
 from pathlib import Path
 
 try:
-    import boto3  # type: ignore
-except ImportError:
-    boto3 = None
-
-try:
     import requests  # type: ignore
 except ImportError:
     requests = None
@@ -29,12 +24,6 @@ except ImportError:
     Credentials = None
     build = None
     MediaFileUpload = None
-
-
-def _require_boto3():
-    if boto3 is None:
-        raise RuntimeError("Modul 'boto3' belum terpasang. Jalankan: pip install -r requirements.txt")
-    return boto3
 
 
 def _require_requests():
@@ -101,32 +90,6 @@ def with_retry(fn, label: str, attempts: int = 2):
             if i < attempts:
                 time.sleep(10)
     raise last_err
-
-
-def r2_client():
-    account_id = _env("R2_ACCOUNT_ID")
-    return _require_boto3().client(
-        "s3",
-        endpoint_url=f"https://{account_id}.r2.cloudflarestorage.com",
-        aws_access_key_id=_env("R2_ACCESS_KEY_ID"),
-        aws_secret_access_key=_env("R2_SECRET_ACCESS_KEY"),
-        region_name="auto",
-    )
-
-
-def upload_temp_r2(file_path: Path, ext: str = "mp4", content_type: str = "video/mp4") -> tuple[str, str]:
-    key = f"reels/{uuid.uuid4().hex}.{ext}"
-    bucket = _env("R2_BUCKET_NAME")
-    base = _env("R2_PUBLIC_BASE_URL").rstrip("/")
-    r2_client().upload_file(str(file_path), bucket, key, ExtraArgs={"ContentType": content_type})
-    return key, f"{base}/{key}"
-
-
-def delete_temp_r2(key: str):
-    try:
-        r2_client().delete_object(Bucket=_env("R2_BUCKET_NAME"), Key=key)
-    except Exception as e:
-        print(f"[Publish][R2] Gagal hapus file sementara {key}: {e}", file=sys.stderr)
 
 
 def upload_temp_github_staging(file_path: Path, repo: str, ext: str = "jpg") -> tuple[str, str, str]:
@@ -360,10 +323,9 @@ def resolve_ig_business_account_id(token: str) -> str:
 
 
 def publish_instagram(
-    public_url: str | None,
+    video_path: Path,
     caption: str,
     cover_url: str | None = None,
-    video_path: Path | None = None,
     ig_id: str | None = None,
 ) -> str:
     token = _env("META_ACCESS_TOKEN")
@@ -372,59 +334,45 @@ def publish_instagram(
         raise RuntimeError("IG_BUSINESS_ACCOUNT_ID tidak ditemukan (isi env atau assign akun IG ke System User).")
     base = "https://graph.facebook.com/v21.0"
 
-    if public_url:
-        media_data = {
-            "media_type": "REELS",
-            "video_url": public_url,
-            "caption": caption,
-            "share_to_feed": "true",
-            "access_token": token,
-        }
-        if cover_url:
-            media_data["cover_url"] = cover_url
-        r1 = _require_requests().post(f"{base}/{ig_id}/media", data=media_data, timeout=60)
-        _raise_with_body(r1, "IG create media")
-        creation_id = r1.json()["id"]
+    if not video_path or not video_path.is_file():
+        raise RuntimeError("File video lokal kosong atau tidak ditemukan; tidak bisa upload ke Instagram Reels.")
+    media_data = {
+        "media_type": "REELS",
+        "upload_type": "resumable",
+        "caption": caption,
+        "share_to_feed": "true",
+        "access_token": token,
+    }
+    if cover_url:
+        media_data["cover_url"] = cover_url
     else:
-        if not video_path or not video_path.is_file():
-            raise RuntimeError("File video lokal dan public R2 URL kosong; tidak bisa upload ke Instagram Reels.")
-        media_data = {
-            "media_type": "REELS",
-            "upload_type": "resumable",
-            "caption": caption,
-            "share_to_feed": "true",
-            "access_token": token,
-        }
-        if cover_url:
-            media_data["cover_url"] = cover_url
-        else:
-            media_data["thumb_offset"] = "100"
-        r1 = _require_requests().post(f"{base}/{ig_id}/media", data=media_data, timeout=60)
-        _raise_with_body(r1, "IG create resumable media")
-        r1_json = r1.json()
-        creation_id = r1_json["id"]
-        upload_uri = r1_json.get("uri") or f"https://rupload.facebook.com/ig-api-upload/v21.0/{creation_id}"
+        media_data["thumb_offset"] = "100"
+    r1 = _require_requests().post(f"{base}/{ig_id}/media", data=media_data, timeout=60)
+    _raise_with_body(r1, "IG create resumable media")
+    r1_json = r1.json()
+    creation_id = r1_json["id"]
+    upload_uri = r1_json.get("uri") or f"https://rupload.facebook.com/ig-api-upload/v21.0/{creation_id}"
 
-        file_size = video_path.stat().st_size
-        with open(video_path, "rb") as f:
-            ru = _require_requests().post(
-                upload_uri,
-                headers={
-                    "Authorization": f"OAuth {token}",
-                    "offset": "0",
-                    "file_size": str(file_size),
-                    "Content-Type": "application/octet-stream",
-                },
-                data=f,
-                timeout=300,
-            )
-        _raise_with_body(ru, "IG resumable binary upload")
-        try:
-            ru_json = ru.json()
-        except Exception:
-            ru_json = {}
-        if isinstance(ru_json, dict) and (ru_json.get("debug_info") or ru_json.get("success") is False):
-            raise RuntimeError(f"IG resumable upload ditolak Meta: {ru_json}")
+    file_size = video_path.stat().st_size
+    with open(video_path, "rb") as f:
+        ru = _require_requests().post(
+            upload_uri,
+            headers={
+                "Authorization": f"OAuth {token}",
+                "offset": "0",
+                "file_size": str(file_size),
+                "Content-Type": "application/octet-stream",
+            },
+            data=f,
+            timeout=300,
+        )
+    _raise_with_body(ru, "IG resumable binary upload")
+    try:
+        ru_json = ru.json()
+    except Exception:
+        ru_json = {}
+    if isinstance(ru_json, dict) and (ru_json.get("debug_info") or ru_json.get("success") is False):
+        raise RuntimeError(f"IG resumable upload ditolak Meta: {ru_json}")
 
     code = None
     st: dict = {}
@@ -449,13 +397,13 @@ def publish_instagram(
     if code == "PUBLISHED":
         return f"IG Container Published (ID: {creation_id})"
 
-    r2 = _require_requests().post(
+    pub_resp = _require_requests().post(
         f"{base}/{ig_id}/media_publish",
         data={"creation_id": creation_id, "access_token": token},
         timeout=60,
     )
-    _raise_with_body(r2, "IG media_publish")
-    media_id = r2.json()["id"]
+    _raise_with_body(pub_resp, "IG media_publish")
+    media_id = pub_resp.json()["id"]
     perm_resp = _require_requests().get(
         f"{base}/{media_id}",
         params={"fields": "permalink", "access_token": token},
@@ -796,13 +744,6 @@ def main():
 
         meta_token = _env("META_ACCESS_TOKEN")
         ig_id = resolve_ig_business_account_id(meta_token) if "instagram" in selected_platforms else ""
-        r2_ready = _has_all(
-            "R2_ACCOUNT_ID",
-            "R2_ACCESS_KEY_ID",
-            "R2_SECRET_ACCESS_KEY",
-            "R2_BUCKET_NAME",
-            "R2_PUBLIC_BASE_URL",
-        )
 
         yt_ready = _has_all("YOUTUBE_CLIENT_ID", "YOUTUBE_CLIENT_SECRET", "YOUTUBE_REFRESH_TOKEN")
         fb_ready = _has_all("META_ACCESS_TOKEN", "FB_PAGE_ID")
@@ -812,10 +753,7 @@ def main():
         )
 
         results: dict[str, dict] = {}
-        r2_keys: list[str] = []
         gh_staging_items: list[tuple[str, str, str]] = []
-        r2_url = None
-        r2_thumb_url = None
         gh_cover_url = None
         gh_staging_repo = _env("GH_STAGING_REPO") or "zamallrock/zr-reels-staging"
         gh_staging_enabled = bool(
@@ -868,26 +806,10 @@ def main():
 
             if "instagram" not in selected_platforms:
                 results["instagram"] = {"ok": True, "skipped": True, "detail": "Dilewati (tidak dipilih di --platforms)"}
-            elif ig_ready and r2_ready:
-                try:
-                    v_key, r2_url = upload_temp_r2(video_path, ext="mp4", content_type="video/mp4")
-                    r2_keys.append(v_key)
-                    if active_thumb:
-                        t_key, r2_thumb_url = upload_temp_r2(active_thumb, ext="jpg", content_type="image/jpeg")
-                        r2_keys.append(t_key)
-                    tasks["instagram"] = lambda: publish_instagram(
-                        r2_url, captions.get("instagram", ""), r2_thumb_url, video_path=video_path, ig_id=ig_id
-                    )
-                except Exception as e:
-                    print(f"[Publish][Instagram] Info R2 gagal ({e}); beralih ke resumable upload langsung...", file=sys.stderr)
-                    gh_cover_url = _stage_ig_cover_github()
-                    tasks["instagram"] = lambda: publish_instagram(
-                        None, captions.get("instagram", ""), gh_cover_url, video_path=video_path, ig_id=ig_id
-                    )
             elif ig_ready:
                 gh_cover_url = _stage_ig_cover_github()
                 tasks["instagram"] = lambda: publish_instagram(
-                    None, captions.get("instagram", ""), gh_cover_url, video_path=video_path, ig_id=ig_id
+                    video_path, captions.get("instagram", ""), gh_cover_url, ig_id=ig_id
                 )
             else:
                 results["instagram"] = {"ok": True, "skipped": True, "detail": "Dilewati (credential Instagram belum diisi)"}
@@ -899,8 +821,6 @@ def main():
                 except Exception as e:
                     results[platform] = {"ok": False, "detail": str(e)}
         finally:
-            for key in r2_keys:
-                delete_temp_r2(key)
             for repo, repo_path, sha in gh_staging_items:
                 delete_temp_github_staging(repo, repo_path, sha)
 
