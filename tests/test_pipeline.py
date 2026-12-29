@@ -13,6 +13,7 @@ import sys
 import tempfile
 import types
 import unittest
+import urllib.request
 from pathlib import Path
 from unittest import mock
 
@@ -310,6 +311,13 @@ class MakeVoiceoverTests(unittest.TestCase):
         self.assertIn('os.environ.get("VO_VOICE") or env_vars.get("VO_VOICE")', src)
         self.assertIn('os.environ.get("VO_MODEL") or env_vars.get("VO_MODEL")', src)
 
+    def test_extract_gemini_keys_supports_aiza_and_aq_prefixes(self):
+        aiza_key = "AIza" + "AbCdEfGhIjKlMnOpQrStUvWxYz01234567"
+        aq_key = "AQ." + "Ab8RN6L_testKey-0123456789abcdefghijklm.op"
+        short_invalid = "AIza12345 AQ.short"
+        msg = f"coba key {aiza_key} atau {aq_key} dan abaikan {short_invalid}"
+        self.assertEqual(build_voiceover.extract_gemini_keys_from_text(msg), [aiza_key, aq_key])
+
 
 class PortabilityTests(unittest.TestCase):
     def test_no_hardcoded_old_android_package_path(self):
@@ -330,6 +338,40 @@ class PortabilityTests(unittest.TestCase):
         self.assertIn('GH_STAGING_REPO="zamallrock/zr-reels-staging"', env_ex)
         self.assertIn("GH_STAGING_TOKEN=", env_ex)
         self.assertIn("VO_MODEL=", env_ex)
+
+    def test_render_video_shared_assets_single_source_of_truth(self):
+        pub_root = (ROOT / "zr_engine" / "public").resolve()
+        expected = {
+            "fonts/PlusJakartaSans-600.woff2": pub_root / "fonts" / "PlusJakartaSans-600.woff2",
+            "fonts/PlusJakartaSans-700.woff2": pub_root / "fonts" / "PlusJakartaSans-700.woff2",
+            "fonts/BricolageGrotesque-800.woff2": pub_root / "fonts" / "BricolageGrotesque-800.woff2",
+            "badge-zamallrock-glass.png": pub_root / "credit" / "badge-zamallrock-glass.png",
+            "credit/badge-zamallrock-glass.png": pub_root / "credit" / "badge-zamallrock-glass.png",
+        }
+        for rel, target in expected.items():
+            resolved = render_video.resolve_shared_asset(rel)
+            self.assertTrue(resolved.is_file(), f"missing asset for {rel}: {resolved}")
+            self.assertEqual(resolved, target)
+
+        blocked = render_video.resolve_shared_asset("../../.env")
+        self.assertEqual(blocked.name, "__blocked__")
+        self.assertFalse(blocked.exists())
+
+        with tempfile.TemporaryDirectory() as td:
+            httpd, port = render_video.start_server(Path(td))
+            try:
+                for url_rel, disk_path in (
+                    ("badge-zamallrock-glass.png", pub_root / "credit" / "badge-zamallrock-glass.png"),
+                    ("fonts/BricolageGrotesque-800.woff2", pub_root / "fonts" / "BricolageGrotesque-800.woff2"),
+                ):
+                    with urllib.request.urlopen(f"http://127.0.0.1:{port}/shared-assets/{url_rel}", timeout=10) as resp:
+                        self.assertEqual(resp.status, 200)
+                        body = resp.read()
+                        self.assertGreater(len(body), 0)
+                        self.assertEqual(body, disk_path.read_bytes())
+            finally:
+                httpd.shutdown()
+                httpd.server_close()
 
 
 @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"), "ffmpeg/ffprobe required")

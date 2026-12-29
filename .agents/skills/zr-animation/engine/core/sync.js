@@ -1,5 +1,5 @@
 /**
- * Word-level synchronization bus for ElevenLabs `with-timestamps` words.json
+ * Word-level synchronization bus for Gemini TTS Charon words.json
  * and deterministic beat timeline tracking.
  */
 

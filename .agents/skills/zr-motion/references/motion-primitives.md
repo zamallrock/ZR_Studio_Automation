@@ -1,6 +1,6 @@
 # ZR Motion Primitives Reference (`src/motion/`)
 
-Copy all files from `resources/motion-primitives/` into `<project>/src/motion/` (already pre-copied in `resources/template-remotion-2x3/src/motion/`).
+Primitives live directly in `zr_engine/src/motion/` (with shared `easing.ts` and `SceneCaptions.tsx` in `zr_engine/src/shared/`).
 
 ## 1. `easing.ts`
 - `SPRING`: `silk` (`{ damping: 24, stiffness: 150, mass: 0.9 }`), `snappy` (`{ damping: 16, stiffness: 220, mass: 0.78 }`), `elastic` (`{ damping: 11, stiffness: 240, mass: 0.65 }`), `heavy` (`{ damping: 30, stiffness: 95, mass: 1.4 }`), `whip` (`{ damping: 22, stiffness: 290, mass: 0.6 }`).
@@ -41,14 +41,16 @@ Mandatory for laptop/PC/desktop/browser/terminal explanations.
 - `KineticAccentBar`: `color`, `secondaryColor?`, `startFrame?` (`6`), `width?` (`160`), `height?` (`5`).
 
 ## 9. `RobotZRAnimated.tsx`
-Expressive animated SVG Robot ZR mascot (`3.0s` seamless `90`-frame loop at `30fps`) with squash-and-stretch hover, blinking, directional pupil tracking (`lookX`/`lookY`), and mood expressions (`"idle" | "curious" | "happy" | "excited" | "peek"`).
-- Props (`RobotZRAnimatedProps`): `size?` (`760`), `withAppTile?` (`false`), `playEntrance?` (`false`), `idPrefix?` (`"zr_bot"`), `mood?` (`"idle"`), `lookX?` (`0`), `lookY?` (`0`).
+Official `@zamallrock` Robot ZR component powered by transparent RGBA WebP artwork (`public/robot/robot-smirk.webp`, `robot-desk-work.webp`, `robot-desk-think.webp`) with a `4.0s` seamless `120`-frame loop at `30fps`, organic posture motion, rim glow, and desk/think crossfade.
+- `RobotVariant`: `"smirk" | "desk" | "think"`
+- `RobotMood`: `"smirk" | "idle" | "curious" | "happy" | "excited" | "peek" | "wink" | "starry" | "giggle" | "mindblown"`
+- Props (`RobotZRAnimatedProps`): `size?` (`640`), `variant?` (`"smirk"`), `withAppTile?` (`false`), `playEntrance?` (`false`), `idPrefix?`, `mood?` (`"smirk"`), `showHands?`, `lookX?` (`0`), `lookY?` (`0`), `softBottomFade?` (`false`), `rimGlow?` (`true`), `style?`.
 
 ## 10. `RobotZRBuddy.tsx`
-Mandatory story-aware `@zamallrock` companion wrapper around `RobotZRAnimated`. Hops parabolically between explanation cues with squash-and-stretch landings and supports adorable half-head edge peeks.
+Story-aware `@zamallrock` companion wrapper around `RobotZRAnimated` using quadratic Bezier travel arcs, 3-frame anticipation crouch, velocity-coupled bank tilt, and cushioned landings.
 - `BuddyPose`: `"stand" | "peek-right" | "peek-left" | "peek-top" | "peek-behind-top"`
-- `BuddyCue`: `{ frame: number; x: number; y: number; pose?: BuddyPose; mood?: RobotMood; lookX?: number; lookY?: number; size?: number; moveFrames?: number; zIndex?: number }`
-- Props (`RobotZRBuddyProps`): `size?` (`114`), `cues?: BuddyCue[]`, `watermarkBottomPx?`, `watermarkWidthPx?`, `is9x16SafeZone?` (`false`), `opacity?` (`0.98`).
+- `BuddyCue`: `{ frame: number; x: number; y: number; pose?: BuddyPose; variant?: RobotVariant; mood?: RobotMood; lookX?: number; lookY?: number; size?: number; moveFrames?: number; zIndex?: number }`
+- Props (`RobotZRBuddyProps`): `size?` (`180`), `cues?: BuddyCue[]`, `watermarkBottomPx?`, `watermarkWidthPx?`, `is9x16SafeZone?` (`false`), `opacity?` (`0.98`).
 
 ## 11. `SceneCaptions.tsx`
 Signature `@zamallrock` dark-glass pill caption bar with spring-pop lines and per-word active highlight pill (`#C084FC`).

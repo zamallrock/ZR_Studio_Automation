@@ -1,16 +1,16 @@
 # ZR Motion Art Direction, Format & Voiceover Standard
 
 ## 1. Indonesian Voiceover & Multi-API Policy
-- **Primary & Only Engine:** Gemini 2.5 Flash Preview TTS (`Charon` by default) via [make_voiceover.py](../scripts/make_voiceover.py) with FFmpeg close-mic studio mastering (`48 kHz`, `-16 LUFS`, `LRA ~4 LU`).
-- **Key Discovery Order:** `make_voiceover.py` checks `./api/.env`, `./.env`, [scripts/.env](../scripts/.env), and `~/.gemini/config/voice-references/.env`, rotating automatically across `GEMINI_API_KEY`, `GEMINI_API_KEY_1..N`, and comma-separated `GEMINI_API_KEYS` on `429`/server errors.
+- **Primary & Only Engine:** Gemini 3.8 Flash TTS (`gemini-3.8-flash-tts`, `Charon` by default) via [make_voiceover.py](../scripts/make_voiceover.py) with FFmpeg close-mic studio mastering (`48 kHz`, `-16 LUFS`, `LRA ~4 LU`).
+- **Key Discovery Order:** `make_voiceover.py` checks `./api/.env`, `./.env`, `.agents/skills/zr-motion/scripts/.env`, and `~/.gemini/config/voice-references/.env`, rotating automatically across `GEMINI_API_KEY`, `GEMINI_API_KEY_1..N`, and comma-separated `GEMINI_API_KEYS` on `429`/server errors.
 - **STRICT NO `edge-tts` FALLBACK:** Never fall back to `edge-tts` (automatically or manually). If all configured Gemini API keys fail or hit quota (`exit 42`), **STOP immediately and notify the user**.
-- **Reference Tone:** [default_tone_reference.mp3](./default_tone_reference.mp3) and [voiceover-profile.json](./voiceover-profile.json).
+- **Reference Tone:** [voiceover-profile.json](./voiceover-profile.json).
 - **Script Writing Tone:** Casual, warm, confident young Indonesian creator talking directly to a friend (*"kamu"*, *"bikin"*, *"pakai"*, *"biar nggak"*, *"tinggal..."*, *"simpan dulu biar nggak lupa"*), short punchy 6–14 word sentences. Never stiff newsreader prose.
 
 ## 2. Default Aspect Ratio & `@zamallrock` Watermark
 - **Default Format:** Vertical **`2:3` (`1080×1620`)**, `30 fps` or `60 fps`, designed natively for `2:3` framing (never cropped from `16:9` or `9:16`).
 - **Optional `9:16` (`1080×1920`) Safe-Zone Layout:** Full-bleed background + centered safe-zone (`paddingTop ~225px`, `paddingBottom ~560px`, right margin `>= 104px`, center hero visuals inside a `flex: 1` stage so Phone/Laptop/Diagram cards keep generous clearance and never touch the subtitle at `bottom: 396px`, `@zamallrock` badge at `bottom: 330px`) so TikTok/Reels/Shorts UI does not cover content.
-- **Mandatory Credit Badge:** Official `@zamallrock` ZR Glass Pill from `resources/shared-assets/credit/` (also pre-copied in `template-remotion-2x3/public/credit/`):
+- **Mandatory Credit Badge:** Official `@zamallrock` ZR Glass Pill from `zr_engine/public/credit/`:
   - Default: `badge-zamallrock-glass.png` (or `.svg`).
   - Bright/white scenes: `badge-zamallrock-dark.png`.
   - Dark editorial contrast: `badge-zamallrock-light.png`.
@@ -38,7 +38,7 @@
   1. **Smartphone / HP topics (`PhoneMockup.tsx`):** Always include an animated smartphone screen visual (interactive UI screen, toggles, notifications, `TapCue` ripples).
   2. **Computer / Laptop / PC topics (`LaptopMockup.tsx`):** Always include an animated `"laptop"` or `"desktop"` monitor visual (window chrome, UI/terminal/browser screen, and animated `CursorCue` clicks).
   3. **All other topics ("Semua Penjelasan Ada Visualnya"):** Never use plain text paragraphs or static text cards alone — every single beat MUST feature an explanatory animated visual (node flow diagram, SVG illustration/path drawing, meter/chart, comparison card with icons, or staged UI metaphor).
-- **Typography (`resources/shared-assets/fonts/`):**
+- **Typography (`zr_engine/public/fonts/`):**
   - Display headlines: `Bricolage Grotesque` (`600`, `700`, `800`)
   - Body UI: `Plus Jakarta Sans` (`400`, `500`, `600`, `700`)
   - Code / data / labels: `IBM Plex Mono` (`400`, `500`, `600`)

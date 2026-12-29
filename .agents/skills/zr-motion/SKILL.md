@@ -33,25 +33,22 @@ Self-contained motion-graphics production skill for Remotion (Antigravity Remote
 For full art-direction specs, `9:16` safe-zone numbers, and script tone rules, read [art-direction.md](./references/art-direction.md).
 For exact TypeScript props and exports of all 11 primitives, read [motion-primitives.md](./references/motion-primitives.md).
 
-## Workflow: Start a New Video Project
+## Workflow: Produce a Video in `zr_engine/`
 
-*(Inside `ZR_Studio_Automation`, use `zr_engine/` directly instead of scaffolding a new folder.)*
-
-1. **Scaffold from template (for new standalone projects):** Copy `./resources/template-remotion-2x3/` to `<project-dir>/` (already includes `package.json`, `tsconfig.json`, `remotion.config.ts`, `src/motion/`, and `public/` with fonts, credit badges, `bgm.mp3`, `focus.mp3`, `whoosh.mp3`).
+1. **Use `zr_engine/` directly:** `zr_engine/` is the single source of truth for `package.json`, `tsconfig.json`, `remotion.config.ts`, `src/motion/`, `src/shared/`, and `public/` (fonts, credit badges, `bgm.mp3`, `focus.mp3`, `whoosh.mp3`, and `robot/*.webp`). Do not duplicate `zr_engine/` into a second template folder.
    ```bash
-   cp -r .agents/skills/zr-motion/resources/template-remotion-2x3 ./<project-dir>
-   cd ./<project-dir>
-   npm install
+   cd zr_engine
+   npm ci --no-audit --no-fund || npm install --no-audit --no-fund
    ```
 2. **Write conversational Indonesian script:** Casual creator tone (*"kamu"*, *"bikin"*, *"pakai"*, *"biar nggak"*), 6–14 word punchy sentences (reference: [voiceover-profile.json](./references/voiceover-profile.json)).
 3. **Generate voiceover:**
    ```bash
    python3 ../.agents/skills/zr-motion/scripts/make_voiceover.py "<script>" "public/audio/vo.mp3"
    ```
-4. **Build scenes in `src/`:** Import primitives from `./motion/` (`CameraRig`, `AtmosphereLayer`, `FluidCard`, `KineticWordStream`, `MaskedLineReveal`, `RollingCounter`, `PhoneMockup`, `LaptopMockup`, `RobotZRBuddy`, `RobotZRAnimated`, `SceneCaptions`, `PulseBeacon`, `LightSweepOverlay`, `KineticAccentBar`, `SPRING`, `EASE`).
+4. **Build scenes in `src/`:** Import primitives from `./motion/` (`CameraRig`, `AtmosphereLayer`, `FluidCard`, `KineticWordStream`, `MaskedLineReveal`, `RollingCounter`, `PhoneMockup`, `LaptopMockup`, `RobotZRBuddy`, `RobotZRAnimated`, `PulseBeacon`, `LightSweepOverlay`, `KineticAccentBar`) and shared utilities from `../shared/` (`SceneCaptions`, `SPRING`, `EASE`).
 5. **Verify & Render:**
    ```bash
    npx remotion still <CompositionId> out/qa.png --frame=30
    npx remotion render <CompositionId> out/final.mp4 --crf=18
    ```
-   Or preview interactively with `npx remotion studio` (on Android, use `agy-remotion` MCP tools instead of running `npm install` on `/storage/emulated/0`).
+   Or preview interactively with `npx remotion studio` (on Android, use `zr-remotion` MCP tools instead of running `npm install` on `/storage/emulated/0`).
