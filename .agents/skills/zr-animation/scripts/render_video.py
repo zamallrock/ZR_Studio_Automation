@@ -30,12 +30,40 @@ except ImportError:
     HAS_PLAYWRIGHT = False
 
 SKILL_ROOT = Path(__file__).resolve().parent.parent
+REPO_ROOT = Path(__file__).resolve().parents[4]
 ENGINE_DIR = SKILL_ROOT / "engine"
-SHARED_ASSETS_DIR = SKILL_ROOT / "assets"
+SHARED_ASSETS_DIR = REPO_ROOT / "zr_engine" / "public"
 CDP_BRIDGE = Path(__file__).resolve().parent / "_cdp_bridge.mjs"
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import history_db  # noqa: E402
+
+
+def resolve_shared_asset(rel: str) -> Path:
+    """Resolve `/shared-assets/*` from `zr_engine/public/` (single source of truth)."""
+    clean_rel = rel.lstrip("/")
+    shared_root = SHARED_ASSETS_DIR.resolve()
+    local_root = (SKILL_ROOT / "assets").resolve()
+    blocked = shared_root / "__blocked__"
+    if not clean_rel:
+        return blocked
+
+    candidates = [
+        (shared_root, (shared_root / clean_rel).resolve()),
+        (shared_root, (shared_root / "credit" / clean_rel).resolve()),
+        (local_root, (local_root / clean_rel).resolve()),
+    ]
+    valid_primary: Path | None = None
+    for root, cand in candidates:
+        try:
+            cand.relative_to(root)
+        except ValueError:
+            return blocked
+        if valid_primary is None:
+            valid_primary = cand
+        if cand.is_file():
+            return cand
+    return valid_primary or blocked
 
 
 class DualRootHandler(http.server.SimpleHTTPRequestHandler):
@@ -53,7 +81,7 @@ class DualRootHandler(http.server.SimpleHTTPRequestHandler):
             return str((self.engine_dir / rel).resolve())
         if clean.startswith("/shared-assets/"):
             rel = clean[len("/shared-assets/"):]
-            return str((SHARED_ASSETS_DIR / rel).resolve())
+            return str(resolve_shared_asset(rel))
         if clean.startswith("/project/"):
             rel = clean[len("/project/"):]
             return str((self.project_dir / rel).resolve())

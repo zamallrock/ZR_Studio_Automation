@@ -275,7 +275,7 @@ def build_animation_words_json(
 
 
 def extract_gemini_keys_from_text(text: str) -> list[str]:
-    return re.findall(r"AIza[0-9A-Za-z_-]{30,}", text or "")
+    return re.findall(r"(?:AIza[0-9A-Za-z_-]{30,}|AQ\.[0-9A-Za-z._-]{30,})", text or "")
 
 
 def _env_files_mtime() -> tuple[float, ...]:
@@ -327,7 +327,7 @@ def synthesize_gemini_vo(
             f"<b>[MENUNGGU API KEY BARU] ZR Studio Automation ({mode_label})</b>\n"
             "Semua Gemini API key terkena limit saat membuat VO Charon.\n"
             f"Proses tetap berjalan dan menunggu hingga {mins} menit (tanpa fallback edge-tts).\n\n"
-            "Balas pesan ini dengan API key Gemini baru (<code>AIza...</code>) atau ketik <b>lanjut</b> setelah kuota/key diperbarui."
+            "Balas pesan ini dengan API key Gemini baru (<code>AIza...</code> atau <code>AQ....</code>) atau ketik <b>lanjut</b> setelah kuota/key diperbarui."
         )
         print(
             f"[VO] Menunggu API key Gemini baru lewat Telegram atau perubahan .env (maks {wait_seconds}s)...",

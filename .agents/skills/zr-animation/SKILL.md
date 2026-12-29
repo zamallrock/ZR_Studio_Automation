@@ -12,7 +12,7 @@ description: >-
 
 # ZR Animation
 
-Self-contained multi-style 2D animation studio skill for `content/animation/` inside `ZR_Studio_Automation`. All engine modules (`engine/`), assets (`assets/`), scripts (`scripts/`), starter templates (`templates/`), and reference guides (`references/`) live inside `.agents/skills/zr-animation/`.
+Self-contained multi-style 2D animation studio skill for `content/animation/` inside `ZR_Studio_Automation`. All engine modules (`engine/`), scripts (`scripts/`), starter templates (`templates/`), and reference guides (`references/`) live inside `.agents/skills/zr-animation/`. Shared watermark, fonts, and BGM are served directly from `zr_engine/public/`.
 
 ## Track Boundaries & References
 
