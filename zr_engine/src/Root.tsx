@@ -63,7 +63,7 @@ const DEFAULT_MOTION_EPISODE: EpisodeData = {
     kicker: "AI AGENT",
     headline: "AI Agent Kerja Otomatis!",
     highlight_words: ["Otomatis!"],
-    robot_mood: "starry",
+    robot_mood: "smirk",
   },
   captions: {
     youtube_title: "AI Agent Sekarang Bisa Kerja Otomatis Tanpa Buka Laptop! #Shorts #AI",

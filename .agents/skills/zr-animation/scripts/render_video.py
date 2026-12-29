@@ -285,9 +285,11 @@ def run_technical_qa(mp4_path: Path, expected_w: int, expected_h: int, expected_
 def _find_chrome_bin() -> str:
     candidates = [
         os.environ.get("CHROME_PATH", "").strip(),
-        "/data/user/0/com.agy/files/runtime/bin/chrome",
         shutil.which("chromium") or "",
+        shutil.which("chromium-browser") or "",
         shutil.which("google-chrome") or "",
+        shutil.which("google-chrome-stable") or "",
+        str(Path.home() / "runtime" / "bin" / "chrome"),
     ]
     for c in candidates:
         if c and Path(c).is_file():

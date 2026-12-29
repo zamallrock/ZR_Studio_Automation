@@ -7,6 +7,11 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 
+DEFAULT_MAX_FREEZE_SEC = {
+    "motion": 2.5,
+    "animation": 1.5,
+}
+
 
 def detect_black_frames(video_path: Path) -> list[str]:
     proc = subprocess.run(
@@ -17,10 +22,26 @@ def detect_black_frames(video_path: Path) -> list[str]:
         ],
         capture_output=True, text=True,
     )
+    if proc.returncode != 0:
+        raise RuntimeError(f"QC GAGAL: ffmpeg blackdetect gagal ({proc.returncode}): {proc.stderr[-300:]}")
     return [line.strip() for line in proc.stderr.splitlines() if "black_start" in line]
 
 
-def verify_video(video_path: Path, report_path: Path) -> dict:
+def detect_freeze_frames(video_path: Path, max_freeze_sec: float) -> list[str]:
+    proc = subprocess.run(
+        [
+            "ffmpeg", "-i", str(video_path),
+            "-vf", f"freezedetect=n=0.001:d={max_freeze_sec}",
+            "-an", "-f", "null", "-",
+        ],
+        capture_output=True, text=True,
+    )
+    if proc.returncode != 0:
+        raise RuntimeError(f"QC GAGAL: ffmpeg freezedetect gagal ({proc.returncode}): {proc.stderr[-300:]}")
+    return [line.strip() for line in proc.stderr.splitlines() if "freeze_start" in line]
+
+
+def verify_video(video_path: Path, report_path: Path, max_freeze_sec: float = 2.5) -> dict:
     if not video_path.exists():
         raise RuntimeError(f"QC GAGAL: File video tidak ditemukan di {video_path}")
 
@@ -66,6 +87,8 @@ def verify_video(video_path: Path, report_path: Path) -> dict:
         ["ffmpeg", "-i", str(video_path), "-af", "volumedetect", "-f", "null", "-"],
         capture_output=True, text=True,
     )
+    if vol_proc.returncode != 0:
+        raise RuntimeError(f"QC GAGAL: ffmpeg volumedetect gagal ({vol_proc.returncode}): {vol_proc.stderr[-300:]}")
     match = re.search(r"mean_volume:\s*(-?\d+(?:\.\d+)?)\s*dB", vol_proc.stderr)
     mean_db = float(match.group(1)) if match else -99.0
     if mean_db < -42.0:
@@ -74,6 +97,12 @@ def verify_video(video_path: Path, report_path: Path) -> dict:
     black_hits = detect_black_frames(video_path)
     if black_hits:
         raise RuntimeError(f"QC GAGAL: Terdeteksi black flash atau frame hitam: {black_hits[0]}")
+
+    freeze_hits = detect_freeze_frames(video_path, max_freeze_sec=max_freeze_sec)
+    if freeze_hits:
+        raise RuntimeError(
+            f"QC GAGAL: Terdeteksi frame beku >= {max_freeze_sec}s: {freeze_hits[0]}"
+        )
 
     report = {
         "ok": True,
@@ -84,6 +113,8 @@ def verify_video(video_path: Path, report_path: Path) -> dict:
         "size_mb": round(size_mb, 2),
         "mean_volume_db": mean_db,
         "black_frame_events": 0,
+        "freeze_frame_events": 0,
+        "max_freeze_sec": max_freeze_sec,
     }
     report_path.parent.mkdir(parents=True, exist_ok=True)
     report_path.write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
@@ -91,17 +122,19 @@ def verify_video(video_path: Path, report_path: Path) -> dict:
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Validasi teknis MP4 (termasuk anti-black-frame) sebelum upload.")
+    parser = argparse.ArgumentParser(description="Validasi teknis MP4 (anti-black-frame & anti-freeze) sebelum upload.")
     parser.add_argument("--mode", choices=["motion", "animation"], default="motion", help="Jalur konten: motion atau animation")
     parser.add_argument("--video", help="Path ke file MP4 (opsional, default out/<mode>/final.mp4)")
     parser.add_argument("--report", help="Path output qc_report.json (opsional, default out/<mode>/qc_report.json)")
+    parser.add_argument("--max-freeze", type=float, help="Batas maksimum frame beku dalam detik (default motion=2.5, animation=1.5)")
     args = parser.parse_args()
 
     video_path = Path(args.video) if args.video else ROOT / "out" / args.mode / "final.mp4"
     report_path = Path(args.report) if args.report else ROOT / "out" / args.mode / "qc_report.json"
+    max_freeze = args.max_freeze if args.max_freeze is not None else DEFAULT_MAX_FREEZE_SEC[args.mode]
 
     try:
-        report = verify_video(video_path, report_path)
+        report = verify_video(video_path, report_path, max_freeze_sec=max_freeze)
         print(json.dumps(report, indent=2, ensure_ascii=False))
     except Exception as e:
         print(f"ERROR: {e}", file=sys.stderr)

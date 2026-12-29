@@ -3,6 +3,7 @@ export type PlatformName = "universal" | "youtube" | "instagram" | "tiktok" | "f
 export type AccentName = "violet" | "cyan" | "amber";
 
 export type RobotMoodName =
+  | "smirk"
   | "idle"
   | "curious"
   | "happy"
@@ -44,6 +45,9 @@ export interface SceneItem {
   ui_title: string;
   ui_items: string[];
   terminal_command?: string;
+  phone_action_label?: string;
+  phone_action_cta?: string;
+  phone_status_time?: string;
   metric_value?: number;
   metric_suffix?: string;
   metric_label?: string;

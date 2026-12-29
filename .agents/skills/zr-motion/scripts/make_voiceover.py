@@ -83,7 +83,7 @@ def main():
     text = sys.argv[1]
     out_mp3 = os.path.abspath(sys.argv[2])
     env_path, env_vars = find_env_vars()
-    voice = sys.argv[3] if len(sys.argv) >= 4 else env_vars.get("VO_VOICE", os.environ.get("VO_VOICE", "Charon"))
+    voice = sys.argv[3] if len(sys.argv) >= 4 else (os.environ.get("VO_VOICE") or env_vars.get("VO_VOICE") or "Charon")
 
     ffmpeg_bin = shutil.which("ffmpeg")
     if not ffmpeg_bin:
@@ -107,7 +107,7 @@ def main():
     if out_dir:
         os.makedirs(out_dir, exist_ok=True)
     raw_wav = os.path.splitext(out_mp3)[0] + ".raw.wav"
-    model = (env_vars.get("VO_MODEL") or os.environ.get("VO_MODEL") or "gemini-3.8-flash-tts").strip()
+    model = (os.environ.get("VO_MODEL") or env_vars.get("VO_MODEL") or "gemini-3.8-flash-tts").strip()
 
     # Gemini 3.8 TTS speaks contents verbatim; send pure script text without English wrapper text.
     payload = json.dumps({
