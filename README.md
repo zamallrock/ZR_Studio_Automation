@@ -58,7 +58,7 @@ ZR_Studio_Automation/
 ## Cara Pakai di Antigravity Remote & Automations
 
 1. Sambungkan repositori `zamallrock/ZR_Studio_Automation` ke Antigravity Remote.
-2. Isi 1 set environment variables sesuai `.env.example` (`GEMINI_API_KEY`, `GEMINI_API_KEY_2`, token 4 platform, Cloudflare R2, Telegram, dan `DRY_RUN=true` untuk tes awal).
+2. Isi 1 set environment variables sesuai `.env.example` (`GEMINI_API_KEY`, `GEMINI_API_KEY_2`, token 4 platform, `GH_STAGING_TOKEN`, Telegram, dan `DRY_RUN=true` untuk tes awal).
 3. Buat 2 jadwal di Antigravity Automations:
    - Jadwal 1 (Motion Tech/AI): salin isi `content/motion/AUTOMATION_PROMPT.md`.
    - Jadwal 2 (Animasi Multi-Style 2D): salin isi `content/animation/AUTOMATION_PROMPT.md`.
