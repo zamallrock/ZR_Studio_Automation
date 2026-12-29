@@ -249,6 +249,45 @@ class PublishAllTests(unittest.TestCase):
         self.assertIn("agent", tags)
         self.assertEqual(desc, "Deskripsi #AI")
 
+    def test_publish_all_dry_run_cli_stdlib_only(self):
+        with tempfile.TemporaryDirectory() as td:
+            td_p = Path(td)
+            ep = td_p / "ep.json"
+            vid = td_p / "v.mp4"
+            thumb = td_p / "t.jpg"
+            hist = td_p / "history.json"
+            ep.write_text(json.dumps({"date": "2026-12-29", "topic": "Dry Run Stdlib", "captions": {}}), encoding="utf-8")
+            vid.write_bytes(b"mp4")
+            thumb.write_bytes(b"jpg")
+            env = dict(os.environ)
+            env["DRY_RUN"] = "true"
+            proc = subprocess.run(
+                [
+                    sys.executable,
+                    str(ROOT / "tools" / "publish_all.py"),
+                    "--mode", "motion",
+                    "--episode", str(ep),
+                    "--video", str(vid),
+                    "--thumbnail", str(thumb),
+                    "--history", str(hist),
+                    "--no-notify",
+                ],
+                env=env,
+                capture_output=True,
+                text=True,
+                check=True,
+            )
+            rep = json.loads(proc.stdout)
+            self.assertTrue(rep["dry_run"])
+            self.assertEqual(rep["publish"]["youtube"]["detail"], "DRY_RUN_OK (+ thumbnail)")
+            self.assertEqual(rep["publish"]["instagram"]["detail"], "DRY_RUN_OK (+ thumbnail)")
+            self.assertEqual(rep["publish"]["facebook"]["detail"], "DRY_RUN_OK (+ thumbnail)")
+            self.assertEqual(rep["publish"]["tiktok"]["detail"], "DRY_RUN_OK")
+            self.assertFalse(hist.exists())
+            out_rep = ROOT / "out" / "motion" / "publish_report.json"
+            if out_rep.exists():
+                out_rep.unlink()
+
 
 class MakeVoiceoverTests(unittest.TestCase):
     def test_collect_keys_orders_and_dedupes(self):

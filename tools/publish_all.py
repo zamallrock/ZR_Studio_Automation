@@ -11,11 +11,44 @@ import time
 import uuid
 from pathlib import Path
 
-import boto3
-import requests
-from google.oauth2.credentials import Credentials
-from googleapiclient.discovery import build
-from googleapiclient.http import MediaFileUpload
+try:
+    import boto3  # type: ignore
+except ImportError:
+    boto3 = None
+
+try:
+    import requests  # type: ignore
+except ImportError:
+    requests = None
+
+try:
+    from google.oauth2.credentials import Credentials  # type: ignore
+    from googleapiclient.discovery import build  # type: ignore
+    from googleapiclient.http import MediaFileUpload  # type: ignore
+except ImportError:
+    Credentials = None
+    build = None
+    MediaFileUpload = None
+
+
+def _require_boto3():
+    if boto3 is None:
+        raise RuntimeError("Modul 'boto3' belum terpasang. Jalankan: pip install -r requirements.txt")
+    return boto3
+
+
+def _require_requests():
+    if requests is None:
+        raise RuntimeError("Modul 'requests' belum terpasang. Jalankan: pip install -r requirements.txt")
+    return requests
+
+
+def _require_google_youtube():
+    if Credentials is None or build is None or MediaFileUpload is None:
+        raise RuntimeError(
+            "Modul Google YouTube API belum terpasang. Jalankan: pip install -r requirements.txt"
+        )
+    return Credentials, build, MediaFileUpload
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
@@ -72,7 +105,7 @@ def with_retry(fn, label: str, attempts: int = 2):
 
 def r2_client():
     account_id = _env("R2_ACCOUNT_ID")
-    return boto3.client(
+    return _require_boto3().client(
         "s3",
         endpoint_url=f"https://{account_id}.r2.cloudflarestorage.com",
         aws_access_key_id=_env("R2_ACCESS_KEY_ID"),
@@ -106,7 +139,7 @@ def upload_temp_github_staging(file_path: Path, repo: str, ext: str = "jpg") -> 
     }
 
     if gh_token:
-        resp = requests.put(
+        resp = _require_requests().put(
             f"https://api.github.com/repos/{repo}/contents/{repo_path}",
             headers={
                 "Authorization": f"Bearer {gh_token}",
@@ -139,7 +172,7 @@ def upload_temp_github_staging(file_path: Path, repo: str, ext: str = "jpg") -> 
     raw_url = str(content.get("download_url") or f"https://raw.githubusercontent.com/{repo}/main/{repo_path}")
     for _ in range(5):
         try:
-            r = requests.get(raw_url, timeout=15)
+            r = _require_requests().get(raw_url, timeout=15)
             if r.ok:
                 break
         except Exception:
@@ -158,7 +191,7 @@ def delete_temp_github_staging(repo: str, repo_path: str, sha: str):
     }
     try:
         if gh_token:
-            resp = requests.delete(
+            resp = _require_requests().delete(
                 f"https://api.github.com/repos/{repo}/contents/{repo_path}",
                 headers={
                     "Authorization": f"Bearer {gh_token}",
@@ -251,7 +284,8 @@ def publish_youtube(
     thumbnail_path: Path | None = None,
     category_id: str = "28",
 ) -> str:
-    creds = Credentials(
+    creds_cls, build_fn, media_cls = _require_google_youtube()
+    creds = creds_cls(
         token=None,
         refresh_token=_env("YOUTUBE_REFRESH_TOKEN"),
         token_uri="https://oauth2.googleapis.com/token",
@@ -259,7 +293,7 @@ def publish_youtube(
         client_secret=_env("YOUTUBE_CLIENT_SECRET"),
         scopes=["https://www.googleapis.com/auth/youtube.upload"],
     )
-    yt = build("youtube", "v3", credentials=creds)
+    yt = build_fn("youtube", "v3", credentials=creds)
     title, description, yt_tags = build_youtube_metadata(captions)
     snippet = {
         "title": title,
@@ -275,14 +309,14 @@ def publish_youtube(
             "selfDeclaredMadeForKids": False,
         },
     }
-    media = MediaFileUpload(str(video_path), mimetype="video/mp4", resumable=True)
+    media = media_cls(str(video_path), mimetype="video/mp4", resumable=True)
     resp = yt.videos().insert(part="snippet,status", body=body, media_body=media).execute()
     video_id = resp["id"]
     url = f"https://youtube.com/shorts/{video_id}"
 
     if thumbnail_path and thumbnail_path.is_file():
         try:
-            thumb_media = MediaFileUpload(str(thumbnail_path), mimetype="image/jpeg")
+            thumb_media = media_cls(str(thumbnail_path), mimetype="image/jpeg")
             yt.thumbnails().set(videoId=video_id, media_body=thumb_media).execute()
             return f"{url} (+ thumbnail)"
         except Exception as e:
@@ -298,7 +332,7 @@ def resolve_ig_business_account_id(token: str) -> str:
         return ""
     base = "https://graph.facebook.com/v21.0"
     try:
-        r = requests.get(
+        r = _require_requests().get(
             f"{base}/me/assigned_instagram_accounts",
             params={"fields": "id,username", "access_token": token},
             timeout=15,
@@ -310,7 +344,7 @@ def resolve_ig_business_account_id(token: str) -> str:
     except Exception:
         pass
     try:
-        r = requests.get(
+        r = _require_requests().get(
             f"{base}/me/accounts",
             params={"fields": "id,name,instagram_business_account{id,username}", "access_token": token},
             timeout=15,
@@ -348,7 +382,7 @@ def publish_instagram(
         }
         if cover_url:
             media_data["cover_url"] = cover_url
-        r1 = requests.post(f"{base}/{ig_id}/media", data=media_data, timeout=60)
+        r1 = _require_requests().post(f"{base}/{ig_id}/media", data=media_data, timeout=60)
         _raise_with_body(r1, "IG create media")
         creation_id = r1.json()["id"]
     else:
@@ -365,7 +399,7 @@ def publish_instagram(
             media_data["cover_url"] = cover_url
         else:
             media_data["thumb_offset"] = "100"
-        r1 = requests.post(f"{base}/{ig_id}/media", data=media_data, timeout=60)
+        r1 = _require_requests().post(f"{base}/{ig_id}/media", data=media_data, timeout=60)
         _raise_with_body(r1, "IG create resumable media")
         r1_json = r1.json()
         creation_id = r1_json["id"]
@@ -373,7 +407,7 @@ def publish_instagram(
 
         file_size = video_path.stat().st_size
         with open(video_path, "rb") as f:
-            ru = requests.post(
+            ru = _require_requests().post(
                 upload_uri,
                 headers={
                     "Authorization": f"OAuth {token}",
@@ -395,7 +429,7 @@ def publish_instagram(
     code = None
     st: dict = {}
     for _ in range(40):
-        st_resp = requests.get(
+        st_resp = _require_requests().get(
             f"{base}/{creation_id}",
             params={"fields": "status_code,status", "access_token": token},
             timeout=30,
@@ -415,14 +449,14 @@ def publish_instagram(
     if code == "PUBLISHED":
         return f"IG Container Published (ID: {creation_id})"
 
-    r2 = requests.post(
+    r2 = _require_requests().post(
         f"{base}/{ig_id}/media_publish",
         data={"creation_id": creation_id, "access_token": token},
         timeout=60,
     )
     _raise_with_body(r2, "IG media_publish")
     media_id = r2.json()["id"]
-    perm_resp = requests.get(
+    perm_resp = _require_requests().get(
         f"{base}/{media_id}",
         params={"fields": "permalink", "access_token": token},
         timeout=30,
@@ -437,7 +471,7 @@ def publish_facebook(video_path: Path, caption: str, thumbnail_path: Path | None
     page_id = _env("FB_PAGE_ID")
     base = "https://graph.facebook.com/v21.0"
 
-    s1 = requests.post(
+    s1 = _require_requests().post(
         f"{base}/{page_id}/video_reels",
         data={"upload_phase": "start", "access_token": token},
         timeout=30,
@@ -449,7 +483,7 @@ def publish_facebook(video_path: Path, caption: str, thumbnail_path: Path | None
 
     file_size = video_path.stat().st_size
     with open(video_path, "rb") as f:
-        s2 = requests.post(
+        s2 = _require_requests().post(
             upload_url,
             headers={
                 "Authorization": f"OAuth {token}",
@@ -461,7 +495,7 @@ def publish_facebook(video_path: Path, caption: str, thumbnail_path: Path | None
         )
     _raise_with_body(s2, "FB binary upload")
 
-    s3 = requests.post(
+    s3 = _require_requests().post(
         f"{base}/{page_id}/video_reels",
         data={
             "upload_phase": "finish",
@@ -478,7 +512,7 @@ def publish_facebook(video_path: Path, caption: str, thumbnail_path: Path | None
     if thumbnail_path and thumbnail_path.is_file():
         try:
             with open(thumbnail_path, "rb") as tf:
-                t_resp = requests.post(
+                t_resp = _require_requests().post(
                     f"{base}/{video_id}/thumbnails",
                     data={"is_preferred": "true", "access_token": token},
                     files={"source": (thumbnail_path.name, tf, "image/jpeg")},
@@ -532,7 +566,7 @@ def _load_tiktok_refresh_token() -> str:
 def get_tiktok_access_token() -> str:
     refresh_token = _load_tiktok_refresh_token()
     if refresh_token and _has_all("TIKTOK_CLIENT_KEY", "TIKTOK_CLIENT_SECRET"):
-        resp = requests.post(
+        resp = _require_requests().post(
             "https://open.tiktokapis.com/v2/oauth/token/",
             headers={"Content-Type": "application/x-www-form-urlencoded"},
             data={
@@ -612,7 +646,7 @@ def publish_tiktok(video_path: Path, caption: str) -> str:
             "video_cover_timestamp_ms": 1500,
         }
 
-    init_r = requests.post(
+    init_r = _require_requests().post(
         endpoint,
         headers={
             "Authorization": f"Bearer {token}",
@@ -638,7 +672,7 @@ def publish_tiktok(video_path: Path, caption: str) -> str:
             chunk_len = end - start + 1
             f.seek(start)
             chunk_data = f.read(chunk_len)
-            put_r = requests.put(
+            put_r = _require_requests().put(
                 upload_url,
                 headers={
                     "Content-Type": "video/mp4",
