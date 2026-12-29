@@ -951,7 +951,7 @@ export const AutoVideo: React.FC<AutoVideoProps> = ({ episode }) => {
       >
         <Img
           src={staticFile("credit/badge-zamallrock-glass.png")}
-          style={{ width: 180, opacity: 0.92 }}
+          style={{ width: 210, opacity: 0.96 }}
         />
       </div>
     </AbsoluteFill>

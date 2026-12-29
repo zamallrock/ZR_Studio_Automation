@@ -344,12 +344,12 @@
       // Compact @zamallrock glass pill watermark (9:16 Safe-Zone bottom: 330px)
       const wm = state.assets.__zrWatermark;
       if (wm && wm.naturalWidth > 0) {
-        const wmW = h > w ? 180 : 190;
+        const wmW = h > w ? 210 : 190;
         const wmH = wmW * (wm.naturalHeight / wm.naturalWidth);
         const wmX = h > w ? (w - wmW) * 0.5 : w - wmW - 44;
         const wmY = h > w ? h - 330 - wmH : h - 24 - wmH;
         ctx.save();
-        ctx.globalAlpha = 0.90;
+        ctx.globalAlpha = 0.96;
         ctx.drawImage(wm, wmX, wmY, wmW, wmH);
         ctx.restore();
       }
