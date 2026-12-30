@@ -64,6 +64,16 @@ export interface EpisodeCaptions {
   facebook: string;
 }
 
+export interface OutroConfig {
+  enabled?: boolean;
+  duration_sec?: number;
+  kicker?: string;
+  headline?: string;
+  subline?: string;
+  cta_pills?: string[];
+  handle?: string;
+}
+
 export interface EpisodeData {
   date: string;
   topic: string;
@@ -72,6 +82,7 @@ export interface EpisodeData {
   scenes: SceneItem[];
   captions: EpisodeCaptions;
   thumbnail?: ThumbnailConfig;
+  outro?: OutroConfig;
   caption_lines?: CaptionLine[];
   audio_duration_sec?: number;
   fps?: number;
@@ -79,6 +90,7 @@ export interface EpisodeData {
   has_voiceover?: boolean;
   voiceover_file?: string;
   cover_intro_frames?: number;
+  outro_frames?: number;
 }
 
 export type AutoVideoProps = {

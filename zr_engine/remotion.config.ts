@@ -5,6 +5,6 @@ Config.setOverwriteOutput(true);
 Config.setCodec("h264");
 Config.setPixelFormat("yuv420p");
 Config.setColorSpace("bt709");
-Config.setCrf(15);
+Config.setCrf(12);
 Config.setX264Preset("medium");
-Config.setAudioBitrate("192k");
+Config.setAudioBitrate("256k");

@@ -671,6 +671,10 @@ class MediaIntegrationTests(unittest.TestCase):
             self.assertTrue(rep["ok"])
             self.assertEqual(rep["black_frame_events"], 0)
             self.assertEqual(rep["freeze_frame_events"], 0)
+            self.assertIn("video_bitrate_mbps", rep)
+            self.assertIn("audio_bitrate_kbps", rep)
+            self.assertIn("pix_fmt", rep)
+            self.assertIn("color_space", rep)
 
             # Black flash (0.3s black then moving)
             black_mp4 = td_p / "black.mp4"
@@ -747,7 +751,7 @@ class MediaIntegrationTests(unittest.TestCase):
             self.assertTrue(data_ok["within_15s_to_58s_limit"])
             self.assertTrue((proj / "words.json").is_file())
 
-            # Motion mode: total_frames accounts for cover_intro_frames
+            # Motion mode: total_frames accounts for cover_intro_frames + outro_frames
             ep_path = td_p / "motion_ep.json"
             ep_path.write_text(
                 json.dumps({"voiceover_script": "Halo ini tes motion video otomatis.", "cover_intro_frames": 10}),
@@ -759,10 +763,91 @@ class MediaIntegrationTests(unittest.TestCase):
             )
             data_m = json.loads(res_motion.stdout)
             self.assertTrue(data_m["within_15s_to_58s_limit"])
-            self.assertGreaterEqual(data_m["total_frames"], round((16.0 + 10 / 30.0 + 1.0) * 30) - 1)
+            self.assertEqual(data_m["cover_intro_frames"], 10)
+            self.assertEqual(data_m["outro_frames"], 75)
+            self.assertGreaterEqual(data_m["total_frames"], 10 + 16 * 30 + 6 + 75)
             self.assertGreater(data_m["caption_lines_count"], 0)
+
+            # Motion defaults: cover_intro_frames=15, outro_frames=75; disabled outro -> 0
+            ep_def = td_p / "motion_def.json"
+            ep_def.write_text(json.dumps({"voiceover_script": "Tes default intro dan outro."}), encoding="utf-8")
+            res_def = subprocess.run(
+                [sys.executable, str(ROOT / "tools" / "build_voiceover.py"), "--mode", "motion", "--episode", str(ep_def), "--output", str(wav_ok), "--align-only"],
+                capture_output=True, text=True, check=True,
+            )
+            data_def = json.loads(res_def.stdout)
+            self.assertEqual(data_def["cover_intro_frames"], 15)
+            self.assertEqual(data_def["outro_frames"], 75)
+
+            ep_no_outro = td_p / "motion_no_outro.json"
+            ep_no_outro.write_text(
+                json.dumps({"voiceover_script": "Tes tanpa outro.", "outro": {"enabled": False}}),
+                encoding="utf-8",
+            )
+            res_no = subprocess.run(
+                [sys.executable, str(ROOT / "tools" / "build_voiceover.py"), "--mode", "motion", "--episode", str(ep_no_outro), "--output", str(wav_ok), "--align-only"],
+                capture_output=True, text=True, check=True,
+            )
+            self.assertEqual(json.loads(res_no.stdout)["outro_frames"], 0)
+
+            # Long 55s audio auto-clamps outro so total_frames <= 1755 (58.5s)
+            wav_long = td_p / "long.wav"
+            subprocess.run(
+                [
+                    "ffmpeg", "-y", "-loglevel", "error",
+                    "-f", "lavfi", "-i", "sine=frequency=440:duration=55.0",
+                    "-ar", "48000", "-ac", "1", "-c:a", "pcm_s16le", str(wav_long),
+                ],
+                check=True,
+            )
+            ep_long = td_p / "motion_long.json"
+            ep_long.write_text(json.dumps({"voiceover_script": "Tes audio panjang sekali."}), encoding="utf-8")
+            res_long = subprocess.run(
+                [sys.executable, str(ROOT / "tools" / "build_voiceover.py"), "--mode", "motion", "--episode", str(ep_long), "--output", str(wav_long), "--align-only"],
+                capture_output=True, text=True, check=True,
+            )
+            data_long = json.loads(res_long.stdout)
+            self.assertLessEqual(data_long["total_frames"], 1755)
+            self.assertTrue(data_long["within_15s_to_58s_limit"])
             self.assertIn("zr-motion/scripts/.env", "\n".join(str(p) for p in [ROOT / ".agents" / "skills" / "zr-motion" / "scripts" / ".env"]))
             self.assertIn("zr-motion", (ROOT / "tools" / "build_voiceover.py").read_text(encoding="utf-8"))
+
+    def test_studio_audio_assets_hd_robots_and_engine_wiring(self):
+        import re as _re
+        from PIL import Image
+
+        pub = ROOT / "zr_engine" / "public"
+        audio_files = [
+            pub / "audio" / "bgm.mp3",
+            pub / "sfx" / "hook-impact.mp3",
+            pub / "sfx" / "whoosh.mp3",
+            pub / "sfx" / "focus.mp3",
+            pub / "sfx" / "outro-stinger.mp3",
+        ]
+        for af in audio_files:
+            self.assertTrue(af.is_file(), f"missing audio asset: {af}")
+            proc = subprocess.run(
+                ["ffmpeg", "-i", str(af), "-af", "volumedetect", "-f", "null", "-"],
+                capture_output=True, text=True, check=True,
+            )
+            m = _re.search(r"max_volume:\s*(-?\d+(?:\.\d+)?)\s*dB", proc.stderr)
+            self.assertIsNotNone(m, f"no max_volume for {af}")
+            assert m is not None
+            self.assertGreaterEqual(float(m.group(1)), -18.0, f"{af.name} too quiet: {m.group(1)} dB")
+
+        for rname in ("robot-smirk.webp", "robot-desk-work.webp", "robot-desk-think.webp"):
+            rp = pub / "robot" / rname
+            self.assertTrue(rp.is_file(), f"missing robot asset: {rp}")
+            with Image.open(rp) as im:
+                self.assertEqual(im.mode, "RGBA", f"{rname} must be RGBA")
+                self.assertGreaterEqual(im.width, 1000, f"{rname} width {im.width} < 1000px")
+
+        cam_src = (ROOT / "zr_engine" / "src" / "motion" / "CameraRig.tsx").read_text(encoding="utf-8")
+        self.assertIn("maxBlurPx", cam_src)
+        av_src = (ROOT / "zr_engine" / "src" / "motion" / "AutoVideo.tsx").read_text(encoding="utf-8")
+        self.assertIn("hook-impact.mp3", av_src)
+        self.assertIn("outro-stinger.mp3", av_src)
+        self.assertIn("OutroScene", av_src)
 
 
 if __name__ == "__main__":

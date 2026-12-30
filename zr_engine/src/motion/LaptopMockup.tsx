@@ -74,18 +74,18 @@ export const LaptopMockup: React.FC<LaptopMockupProps> = ({
   const baseRotX =
     tiltDirection === "none"
       ? 0
-      : interpolate(enterP, [0, 1], [12, 3.6], {
+      : interpolate(enterP, [0, 1], [12, 2.6], {
           extrapolateLeft: "clamp",
           extrapolateRight: "clamp",
         });
   const baseRotY =
     tiltDirection === "left"
-      ? interpolate(enterP, [0, 1], [-18, -6.5], {
+      ? interpolate(enterP, [0, 1], [-18, -4.8], {
           extrapolateLeft: "clamp",
           extrapolateRight: "clamp",
         })
       : tiltDirection === "right"
-        ? interpolate(enterP, [0, 1], [18, 6.5], {
+        ? interpolate(enterP, [0, 1], [18, 4.8], {
             extrapolateLeft: "clamp",
             extrapolateRight: "clamp",
           })
@@ -395,7 +395,16 @@ export const LaptopMockup: React.FC<LaptopMockupProps> = ({
               </div>
             )}
 
-            <div style={{ position: "relative", flex: 1, overflow: "hidden", display: "flex", flexDirection: "column" }}>
+            <div
+              style={{
+                position: "relative",
+                flex: 1,
+                overflow: "hidden",
+                display: "flex",
+                flexDirection: "column",
+                WebkitFontSmoothing: "antialiased",
+              }}
+            >
               {children}
             </div>
 

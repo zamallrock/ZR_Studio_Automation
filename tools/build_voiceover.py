@@ -899,9 +899,31 @@ def main():
         synthesize_gemini_vo(script_text, out_mp3, cfg["label"], wait_seconds=args.wait_seconds)
 
     duration = get_audio_duration(out_mp3)
-    cover_intro_frames = max(0, min(15, int(episode.get("cover_intro_frames", 8))))
-    total_seconds = max(15.2, min(duration + (cover_intro_frames / FPS) + 1.0, 58.5))
-    total_frames = math.ceil(total_seconds * FPS)
+    cover_intro_frames = max(0, min(24, int(episode.get("cover_intro_frames", 15))))
+    outro_cfg = episode.get("outro") if isinstance(episode.get("outro"), dict) else {}
+    outro_enabled = bool(outro_cfg.get("enabled", True))
+    post_vo_pad_frames = 6  # 0.20s breathing room after last spoken word before outro
+    min_total_frames = math.ceil(15.2 * FPS)
+    max_total_frames = math.floor(58.5 * FPS)
+    vo_frames = math.ceil(duration * FPS)
+
+    if outro_enabled:
+        max_outro_sec = max(1.2, min(2.8, 58.5 - duration - (cover_intro_frames / FPS) - (post_vo_pad_frames / FPS)))
+        default_outro_sec = min(2.5, max_outro_sec)
+        requested_outro_sec = float(outro_cfg.get("duration_sec", default_outro_sec))
+        outro_sec = max(0.0, min(requested_outro_sec, max_outro_sec))
+        outro_frames = int(episode.get("outro_frames", round(outro_sec * FPS)))
+        outro_frames = max(36, min(90, outro_frames))
+    else:
+        outro_frames = 0
+
+    raw_total_frames = cover_intro_frames + vo_frames + post_vo_pad_frames + outro_frames
+    total_frames = max(min_total_frames, min(raw_total_frames, max_total_frames))
+    if outro_enabled and total_frames == max_total_frames:
+        available_outro = total_frames - (cover_intro_frames + vo_frames + 3)
+        outro_frames = max(30, min(outro_frames, available_outro)) if available_outro >= 30 else 0
+    total_seconds = total_frames / FPS
+
     segments = detect_speech_segments(out_mp3, duration)
     word_timings = compute_word_timings(script_text, segments, audio_path=out_mp3, duration=duration)
     caption_lines = build_caption_lines_from_timings(word_timings, duration, FPS)
@@ -909,6 +931,8 @@ def main():
     if episode:
         episode["audio_duration_sec"] = round(duration, 2)
         episode["fps"] = FPS
+        episode["cover_intro_frames"] = cover_intro_frames
+        episode["outro_frames"] = outro_frames
         episode["total_frames"] = total_frames
         episode["has_voiceover"] = True
         episode["voiceover_file"] = cfg["vo_rel"]
@@ -920,6 +944,8 @@ def main():
         "output_mp3": str(out_mp3),
         "audio_duration_sec": round(duration, 2),
         "fps": FPS,
+        "cover_intro_frames": cover_intro_frames,
+        "outro_frames": outro_frames,
         "total_frames": total_frames,
         "caption_lines_count": len(caption_lines),
         "within_15s_to_58s_limit": (15.0 <= total_seconds <= 58.5 and duration <= 57.5),

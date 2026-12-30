@@ -30,11 +30,13 @@ export interface CameraRigProps {
   noExit?: boolean;
   /** Explicit scene duration inside Sequence (avoids reading root durationInFrames) */
   sceneDurationFrames?: number;
+  /** Cap dynamic velocity motion blur in px (default 1.6; 0 = razor-sharp always) */
+  maxBlurPx?: number;
 }
 
 /**
  * Continuous 2.5D Cinema Camera Rig:
- * - Whip/zoom/3D-dolly entrance with velocity-coupled motion blur & Dutch roll settle
+ * - Whip/zoom/3D-dolly entrance with subtle velocity-coupled motion blur & Dutch roll settle
  * - Continuous micro push-in, optional dolly pan, & organic camera breathing (never static like PPT)
  * - Anticipation & kinetic exit that hands momentum to the next beat
  */
@@ -49,6 +51,7 @@ export const CameraRig: React.FC<CameraRigProps> = ({
   panY = 0,
   noExit = false,
   sceneDurationFrames,
+  maxBlurPx = 1.6,
 }) => {
   const frame = useCurrentFrame();
   const { fps, durationInFrames } = useVideoConfig();
@@ -62,10 +65,11 @@ export const CameraRig: React.FC<CameraRigProps> = ({
   const enterP = enterFn(frame);
   const exitP = exitFn(frame);
 
-  // Instantaneous velocity drives subtle optical motion blur ONLY during fast whip frames
+  // Instantaneous velocity drives subtle optical motion blur ONLY during peak whip frames
   const enterVel = curveVelocity(enterFn, frame);
   const exitVel = curveVelocity(exitFn, frame);
-  const blurPx = Math.min(10, (enterVel + exitVel) * 58);
+  const rawBlur = (enterVel + exitVel) * 14;
+  const blurPx = maxBlurPx > 0 ? Math.min(maxBlurPx, rawBlur) : 0;
 
   // Continuous slow push-in + optional dolly pan + gentle handheld breathing
   const lifeProgress = interpolate(frame, [0, sceneDur], [0, 1], {
@@ -167,8 +171,7 @@ export const CameraRig: React.FC<CameraRigProps> = ({
       <AbsoluteFill
         style={{
           transform: `translate3d(${finalX.toFixed(2)}px, ${finalY.toFixed(2)}px, 0) scale(${finalScale.toFixed(4)}) rotate(${finalRot.toFixed(2)}deg) rotateY(${finalRotY.toFixed(2)}deg)`,
-          filter: blurPx > 0.35 ? `blur(${blurPx.toFixed(2)}px)` : undefined,
-          willChange: "transform, opacity",
+          filter: blurPx >= 0.45 ? `blur(${blurPx.toFixed(2)}px)` : undefined,
         }}
       >
         {children}

@@ -38,7 +38,7 @@ export const PhoneMockup: React.FC<PhoneMockupProps> = ({
   height = 840,
   startFrame = 6,
   tiltDirection = "right",
-  restingTiltDeg = -9,
+  restingTiltDeg = -7,
   accentColor = "#C084FC",
   secondaryColor = "#22D3EE",
   screenBg = "#090B12",
@@ -328,7 +328,16 @@ export const PhoneMockup: React.FC<PhoneMockupProps> = ({
             </div>
           </div>
 
-          <div style={{ position: "relative", flex: 1, overflow: "hidden", display: "flex", flexDirection: "column" }}>
+          <div
+            style={{
+              position: "relative",
+              flex: 1,
+              overflow: "hidden",
+              display: "flex",
+              flexDirection: "column",
+              WebkitFontSmoothing: "antialiased",
+            }}
+          >
             {children}
           </div>
 

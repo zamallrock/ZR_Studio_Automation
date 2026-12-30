@@ -28,6 +28,8 @@ export interface SceneCaptionsProps {
   fontSizePx?: number;
   /** Delay before fade-in when inside a Sequence transition (0 when mounted at root) */
   fadeInDelayFrames?: number;
+  /** Optional frame after which captions fade out completely (used before OutroScene) */
+  hideAfterFrame?: number;
 }
 
 const estimateSyllables = (word: string): number => {
@@ -132,11 +134,13 @@ export const SceneCaptions: React.FC<SceneCaptionsProps> = ({
   maxWidthPx = 920,
   fontSizePx = 36,
   fadeInDelayFrames = 0,
+  hideAfterFrame,
 }) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
 
   if (!lines || lines.length === 0) return null;
+  if (typeof hideAfterFrame === "number" && frame >= hideAfterFrame) return null;
 
   const activeIndex = lines.findIndex(
     (line) => frame >= line.startFrame && frame < line.endFrame,
@@ -187,7 +191,16 @@ export const SceneCaptions: React.FC<SceneCaptionsProps> = ({
         { extrapolateLeft: "clamp", extrapolateRight: "clamp" },
       )
     : 1;
-  const wrapOpacity = fadeIn * fadeOut * trailingFade;
+  const hideFade =
+    typeof hideAfterFrame === "number"
+      ? interpolate(
+          frame,
+          [hideAfterFrame - 6, hideAfterFrame],
+          [1, 0],
+          { extrapolateLeft: "clamp", extrapolateRight: "clamp" },
+        )
+      : 1;
+  const wrapOpacity = fadeIn * fadeOut * trailingFade * hideFade;
 
   return (
     <div
