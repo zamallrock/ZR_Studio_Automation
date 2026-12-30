@@ -60,7 +60,7 @@ def _install_publish_stubs() -> None:
 
 
 _install_publish_stubs()
-from tools import build_voiceover, notify_telegram, publish_all, quality_gate  # noqa: E402
+from tools import build_voiceover, eval_retention, notify_telegram, publish_all, quality_gate, research_outliers  # noqa: E402
 
 MAKE_VO_PATH = ROOT / ".agents" / "skills" / "zr-motion" / "scripts" / "make_voiceover.py"
 spec_vo = importlib.util.spec_from_file_location("make_voiceover", MAKE_VO_PATH)
@@ -1097,6 +1097,285 @@ class MediaIntegrationTests(unittest.TestCase):
             self.assertEqual(sources.get("outro_stinger"), "studio:outro-stinger.mp3")
             master_dur = build_voiceover.get_audio_duration(proj / "master_audio.wav")
             self.assertAlmostEqual(master_dur, 16.85, delta=0.15)
+
+
+class CopyLintAndAnalyticsTests(unittest.TestCase):
+    def test_lint_title_and_cover_rules_and_acronyms(self):
+        # Ideal mobile title + complementary cover with tech acronyms
+        ok_res = quality_gate.lint_title_and_cover(
+            "AI Agent MCP Hemat 3 Jam #Shorts #AI",
+            cover_headline="Setup Tanpa Ribet",
+        )
+        self.assertTrue(ok_res["ok"])
+        self.assertEqual(ok_res["errors"], [])
+        self.assertLessEqual(ok_res["core_chars"], 40)
+
+        # Mobile cut warning (41..60 core chars)
+        mob_res = quality_gate.lint_title_and_cover(
+            "Cara AI Agent Menulis Dokumentasi Rapi Setiap Pagi #Shorts",
+            cover_headline="Otomatis Penuh",
+        )
+        self.assertTrue(mob_res["ok"])
+        self.assertIn("title-mobile-cut", [w["code"] for w in mob_res["warnings"]])
+
+        # Desktop cut error (>60 core chars) & duplicate cover
+        bad_res = quality_gate.lint_title_and_cover(
+            "Cara Membuat Sistem Otomasi AI Agent Lengkap Untuk Pemula Dari Nol Sampai Jalan",
+            cover_headline="Sistem Otomasi AI",
+        )
+        self.assertFalse(bad_res["ok"])
+        err_codes = {e["code"] for e in bad_res["errors"]}
+        self.assertIn("title-desktop-cut", err_codes)
+        self.assertIn("cover-duplicate", err_codes)
+
+        # Shouting >2 non-acronym ALL CAPS words fails; <=2 passes
+        shout_bad = quality_gate.lint_title_and_cover("TRIK RAHASIA SUPER CEPAT AI MCP API")
+        self.assertFalse(shout_bad["ok"])
+        self.assertIn("title-shouting", {e["code"] for e in shout_bad["errors"]})
+
+        # Hard limit >98 chars fails
+        long_bad = quality_gate.lint_title_and_cover("Judul pendek #Shorts " + ("#tagpanjang" * 10))
+        self.assertFalse(long_bad["ok"])
+        self.assertIn("title-hard-limit", {e["code"] for e in long_bad["errors"]})
+
+        # Cover >5 words fails; 5 words warns; 1 shared word with low ratio warns
+        cov_long = quality_gate.lint_title_and_cover("Trik Harga Kopi #Shorts", cover_headline="Satu Dua Tiga Empat Lima Enam")
+        self.assertFalse(cov_long["ok"])
+        self.assertIn("cover-too-long", {e["code"] for e in cov_long["errors"]})
+
+        cov_five = quality_gate.lint_title_and_cover("Trik Harga Kopi #Shorts", cover_headline="Satu Dua Tiga Empat Lima")
+        self.assertTrue(cov_five["ok"])
+        self.assertIn("cover-word-limit", {w["code"] for w in cov_five["warnings"]})
+
+        cov_partial = quality_gate.lint_title_and_cover(
+            "Kenapa Harga Kopi Naik? #Shorts",
+            cover_headline="Trik Psikologi Kopi",
+        )
+        self.assertTrue(cov_partial["ok"])
+        self.assertIn("cover-partial-repeat", {w["code"] for w in cov_partial["warnings"]})
+
+        # Vague phrase warning
+        vague_res = quality_gate.lint_title_and_cover("Trik wajib tahu banget", cover_headline="Coba Sekarang")
+        self.assertIn("title-vague", {w["code"] for w in vague_res["warnings"]})
+
+    def test_lint_hook_id_and_ranking(self):
+        strong = "Prompt AI kamu masih boros 3x kuota? Padahal cuma ganti 1 setting ini."
+        cliche_1 = "Halo guys, di video kali ini kita akan membahas tentang AI."
+        cliche_2 = "Tahukah kamu bahwa AI bisa membantu pekerjaan harian?"
+        short = "Halo AI baru."
+        too_long = " ".join(["kata"] * 26)
+        mismatch = "Kenapa kamu rugi besar tiap bulan kalau salah pilih alat kerja?"
+
+        r_strong = quality_gate.lint_hook_id(strong, title="AI Hemat 3x Kuota #Shorts")
+        self.assertTrue(r_strong["ok"])
+        self.assertGreaterEqual(r_strong["verdict"], 70)
+        self.assertEqual(r_strong["band"], "STRONG")
+
+        for bad in (cliche_1, cliche_2):
+            rb = quality_gate.lint_hook_id(bad)
+            self.assertFalse(rb["ok"], bad)
+            self.assertIn("hook-cliche", {e["code"] for e in rb["errors"]})
+
+        self.assertIn("hook-too-short", {e["code"] for e in quality_gate.lint_hook_id(short)["errors"]})
+        self.assertIn("hook-too-long", {e["code"] for e in quality_gate.lint_hook_id(too_long)["errors"]})
+        self.assertIn(
+            "hook-title-mismatch",
+            {w["code"] for w in quality_gate.lint_hook_id(mismatch, title="MCP Server Google #Shorts")["warnings"]},
+        )
+
+        ranked = quality_gate.rank_hooks_id([cliche_1, strong, short], title="AI Hemat 3x Kuota #Shorts")
+        self.assertEqual(ranked[0]["hook"], strong)
+        self.assertFalse(ranked[-1]["ok"])
+
+    def test_quality_gate_copy_only_and_hooks_file_cli(self):
+        with tempfile.TemporaryDirectory() as td:
+            td_p = Path(td)
+            # Passing motion episode
+            ep_ok = td_p / "motion_ok.json"
+            ep_ok.write_text(
+                json.dumps({
+                    "topic": "MCP Hemat Kuota",
+                    "voiceover_script": "Prompt AI kamu masih boros 3x kuota? Ini cara bikin skill rapi.",
+                    "thumbnail": {"headline": "Hemat Tanpa Ribet"},
+                    "captions": {"youtube_title": "AI Agent MCP Hemat 3x Kuota #Shorts #AI"},
+                }),
+                encoding="utf-8",
+            )
+            p_ok = subprocess.run(
+                [sys.executable, str(ROOT / "tools" / "quality_gate.py"), "--mode", "motion", "--episode", str(ep_ok), "--copy-only"],
+                capture_output=True, text=True,
+            )
+            self.assertEqual(p_ok.returncode, 0, p_ok.stdout + p_ok.stderr)
+            self.assertTrue(json.loads(p_ok.stdout)["ok"])
+
+            # Animation episode reading B1 hook from beats.json (cliche -> exit 1)
+            ep_anim = td_p / "anim.json"
+            ep_anim.write_text(
+                json.dumps({
+                    "topic": "Decoy Effect",
+                    "thumbnail": {"headline": "Jebakan Harga"},
+                    "captions": {"youtube_title": "Kenapa Kopi Ukuran Besar Laris? #Shorts"},
+                }),
+                encoding="utf-8",
+            )
+            beats_bad = td_p / "beats.json"
+            beats_bad.write_text(
+                json.dumps({"beats": [{"id": "B1", "narration": "Halo guys, di video kali ini kita bahas kopi."}]}),
+                encoding="utf-8",
+            )
+            p_bad = subprocess.run(
+                [
+                    sys.executable, str(ROOT / "tools" / "quality_gate.py"),
+                    "--mode", "animation", "--episode", str(ep_anim), "--beats", str(beats_bad), "--copy-only",
+                ],
+                capture_output=True, text=True,
+            )
+            self.assertEqual(p_bad.returncode, 1)
+            rep_bad = json.loads(p_bad.stdout)
+            self.assertFalse(rep_bad["ok"])
+            self.assertIn("hook-cliche", {e["code"] for e in rep_bad["hook"]["errors"]})
+
+            # Ad-hoc --hooks-file ranking
+            hooks_txt = td_p / "hooks.txt"
+            hooks_txt.write_text(
+                "Halo guys selamat datang di channel ini.\n"
+                "Prompt AI kamu masih boros 3x kuota? Ini solusinya.\n",
+                encoding="utf-8",
+            )
+            p_rank = subprocess.run(
+                [
+                    sys.executable, str(ROOT / "tools" / "quality_gate.py"),
+                    "--hooks-file", str(hooks_txt), "--title", "AI Hemat Kuota #Shorts",
+                ],
+                capture_output=True, text=True,
+            )
+            self.assertEqual(p_rank.returncode, 0, p_rank.stdout + p_rank.stderr)
+            ranked = json.loads(p_rank.stdout)["ranked_hooks"]
+            self.assertIn("boros 3x kuota", ranked[0]["hook"])
+
+    def test_eval_retention_bom_comma_and_three_transcript_formats(self):
+        with tempfile.TemporaryDirectory() as td:
+            td_p = Path(td)
+            csv_path = td_p / "retention.csv"
+            # UTF-8 BOM + semicolon/comma decimal style Indonesian export
+            csv_path.write_text(
+                "\ufeffPosisi video (%);Retensi penonton (%)\n"
+                "0;100,0%\n"
+                "5;88,5%\n"
+                "10;76,0%\n"
+                "20;72,0%\n"
+                "25;50,0%\n"
+                "40;48,0%\n"
+                "50;46,0%\n"
+                "60;44,0%\n"
+                "80;42,0%\n"
+                "100;40,0%\n",
+                encoding="utf-8",
+            )
+            # 1) SRT transcript
+            srt_path = td_p / "sample.srt"
+            srt_path.write_text(
+                "1\n00:00:00,000 --> 00:00:04,500\nHook pembuka cepat.\n\n"
+                "2\n00:00:07,000 --> 00:00:12,000\nBagian penjelasan terlalu panjang.\n\n"
+                "3\n00:00:35,000 --> 00:00:40,000\nPenutup CTA.\n",
+                encoding="utf-8",
+            )
+            proc = subprocess.run(
+                [
+                    sys.executable, str(ROOT / "tools" / "eval_retention.py"),
+                    str(csv_path), "--hook-seconds", "5", "--transcript", str(srt_path), "--json",
+                ],
+                capture_output=True, text=True, check=True,
+            )
+            rep = json.loads(proc.stdout)
+            self.assertEqual(rep["duration_sec"], 40.0)
+            self.assertEqual(rep["hook_leak_pct"], 24.0)
+            self.assertEqual(rep["hook_verdict"], "BOCOR")
+            self.assertTrue(rep["cliffs"])
+            self.assertIn("penjelasan", rep["cliffs"][0]["said"])
+
+            # 2) animation words.json transcript
+            words_path = td_p / "words.json"
+            words_path.write_text(
+                json.dumps([
+                    {"word": "Hook", "start": 0.0, "end": 1.0, "beat_id": "B1"},
+                    {"word": "panjang", "start": 7.8, "end": 9.0, "beat_id": "B2"},
+                    {"word": "akhir", "start": 38.0, "end": 40.0, "beat_id": "B4"},
+                ]),
+                encoding="utf-8",
+            )
+            cues_w = eval_retention.load_transcript_cues(words_path)
+            rep_w = eval_retention.analyze_retention(
+                eval_retention.load_retention_csv(csv_path), cues=cues_w, hook_seconds=5.0
+            )
+            self.assertEqual(rep_w["cliffs"][0].get("beat_id"), "B2")
+
+            # 3) motion_episode.json transcript with caption_lines
+            ep_path = td_p / "motion_episode.json"
+            ep_path.write_text(
+                json.dumps({
+                    "fps": 30,
+                    "caption_lines": [
+                        {"startFrame": 210, "endFrame": 300, "tokens": [{"text": "Kalimat", "startFrame": 210, "endFrame": 240}, {"text": "drop", "startFrame": 241, "endFrame": 300}]},
+                        {"startFrame": 1140, "endFrame": 1200, "tokens": [{"text": "Akhir", "startFrame": 1140, "endFrame": 1200}]},
+                    ],
+                }),
+                encoding="utf-8",
+            )
+            cues_m = eval_retention.load_transcript_cues(ep_path)
+            rep_m = eval_retention.analyze_retention(
+                eval_retention.load_retention_csv(csv_path), cues=cues_m, hook_seconds=5.0
+            )
+            self.assertIn("Kalimat drop", rep_m["cliffs"][0]["said"])
+
+    def test_research_outliers_ranking_thin_channels_and_ytdlp_dump(self):
+        with tempfile.TemporaryDirectory() as td:
+            td_p = Path(td)
+            # Single yt-dlp --flat-playlist -J dump + thin channel in list
+            collected = [
+                {
+                    "channel": "ChannelA",
+                    "entries": [
+                        {"id": "vid00000001", "title": "Normal 1", "view_count": 1000, "duration": 45},
+                        {"id": "vid00000002", "title": "Normal 2", "view_count": 1000, "duration": 50},
+                        {"id": "vid00000003", "title": "Normal 3", "view_count": 1000, "duration": 40},
+                        {"id": "vid00000004", "title": "Jangan Pakai Cara Lama Ini", "view_count": 4000, "duration": 55},
+                        {"id": "vid00000005", "title": "Video Panjang Outlier", "view_count": 9000, "duration": 600},
+                    ],
+                },
+                {"channel": "ChannelKecil", "title": "Cuma 1", "views": 99999, "duration": 30},
+                {"channel": "ChannelKecil", "title": "Cuma 2", "views": 100, "duration": 30},
+            ]
+            in_path = td_p / "collected.json"
+            in_path.write_text(json.dumps(collected), encoding="utf-8")
+
+            proc = subprocess.run(
+                [
+                    sys.executable, str(ROOT / "tools" / "research_outliers.py"),
+                    str(in_path), "--min", "2.0", "--max-duration", "65", "--json",
+                ],
+                capture_output=True, text=True, check=True,
+            )
+            rep = json.loads(proc.stdout)
+            self.assertEqual(len(rep["outliers"]), 1)
+            self.assertEqual(rep["outliers"][0]["title"], "Jangan Pakai Cara Lama Ini")
+            self.assertEqual(rep["outliers"][0]["multiple"], 4.0)
+            self.assertEqual(rep["outliers"][0]["formula"], "Kesalahan / Larangan")
+            self.assertEqual(rep["outliers"][0]["url"], "https://www.youtube.com/watch?v=vid00000004")
+            self.assertEqual(rep["skipped_thin_channels"][0]["channel"], "ChannelKecil")
+
+            # .jsonl support
+            jsonl_p = td_p / "items.jsonl"
+            jsonl_p.write_text(
+                "\n".join(
+                    json.dumps({"channel": "ChJ", "title": f"V{i}", "views": v, "duration": 30})
+                    for i, v in enumerate([100, 100, 100, 300])
+                ),
+                encoding="utf-8",
+            )
+            vids = research_outliers.load_collected_videos(jsonl_p)
+            self.assertEqual(len(vids), 4)
+            self.assertEqual(research_outliers.analyze_outliers(vids, min_multiple=2.0)["outliers"][0]["multiple"], 3.0)
 
 
 if __name__ == "__main__":
