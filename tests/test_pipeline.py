@@ -60,7 +60,7 @@ def _install_publish_stubs() -> None:
 
 
 _install_publish_stubs()
-from tools import build_voiceover, publish_all, quality_gate  # noqa: E402
+from tools import build_voiceover, notify_telegram, publish_all, quality_gate  # noqa: E402
 
 MAKE_VO_PATH = ROOT / ".agents" / "skills" / "zr-motion" / "scripts" / "make_voiceover.py"
 spec_vo = importlib.util.spec_from_file_location("make_voiceover", MAKE_VO_PATH)
@@ -346,10 +346,145 @@ class PublishAllTests(unittest.TestCase):
             self.assertEqual(rep["publish"]["instagram"]["detail"], "DRY_RUN_OK (+ thumbnail)")
             self.assertEqual(rep["publish"]["facebook"]["detail"], "DRY_RUN_OK (+ thumbnail)")
             self.assertEqual(rep["publish"]["tiktok"]["detail"], "DRY_RUN_OK")
+            self.assertEqual(rep["publish"]["threads"]["detail"], "DRY_RUN_OK")
             self.assertFalse(hist.exists())
             out_rep = ROOT / "out" / "motion" / "publish_report.json"
             if out_rep.exists():
                 out_rep.unlink()
+
+    def test_truncate_threads_caption_respects_500_char_limit(self):
+        short = "Halo dunia #AI"
+        self.assertEqual(publish_all._truncate_threads_caption(short, 500), short)
+        long_text = ("AI Agent modern membuat kerja harian jauh lebih ringkas dan cepat " * 12).strip()
+        self.assertGreater(len(long_text), 500)
+        trimmed = publish_all._truncate_threads_caption(long_text, 500)
+        self.assertLessEqual(len(trimmed), 500)
+        self.assertTrue(trimmed.endswith("..."))
+
+    def test_zernio_resolve_upload_and_publish_tiktok_and_threads(self):
+        class _Resp:
+            def __init__(self, payload=None, ok=True, status_code=200):
+                self.ok = ok
+                self.status_code = status_code
+                self.text = json.dumps(payload or {})
+                self._payload = payload or {}
+
+            def json(self):
+                return self._payload
+
+        posts_sent = []
+        puts_sent = []
+        poll_count = {"n": 0}
+
+        def fake_get(url, headers=None, timeout=30):
+            if url.endswith("/accounts"):
+                return _Resp({
+                    "accounts": [
+                        {"_id": "tt_acc_1", "platform": "tiktok", "isActive": True},
+                        {"_id": "th_acc_2", "platform": "threads", "isActive": True},
+                        {"_id": "inactive_tt", "platform": "tiktok", "isActive": False},
+                    ]
+                })
+            if "/posts/post_th_async" in url:
+                poll_count["n"] += 1
+                if poll_count["n"] == 1:
+                    return _Resp({"post": {"_id": "post_th_async", "status": "processing", "platforms": []}})
+                return _Resp({
+                    "post": {
+                        "_id": "post_th_async",
+                        "status": "published",
+                        "platforms": [
+                            {
+                                "platform": "threads",
+                                "status": "published",
+                                "platformPostUrl": "https://www.threads.com/@zamallrock/post/abc123",
+                            }
+                        ],
+                    }
+                })
+            raise AssertionError(f"Unexpected GET: {url}")
+
+        def fake_post(url, headers=None, json=None, data=None, timeout=90):
+            if url.endswith("/media/presign"):
+                return _Resp({
+                    "uploadUrl": "https://storage.example.invalid/put-here",
+                    "publicUrl": "https://media.zernio.com/temp/test.mp4",
+                })
+            if url.endswith("/posts"):
+                posts_sent.append(json)
+                plat = json["platforms"][0]["platform"]
+                if plat == "tiktok":
+                    return _Resp(
+                        {
+                            "post": {
+                                "_id": "post_tt_1",
+                                "status": "published",
+                                "platforms": [
+                                    {
+                                        "platform": "tiktok",
+                                        "status": "published",
+                                        "platformPostUrl": "https://www.tiktok.com/@zamallrock/video/12345",
+                                    }
+                                ],
+                            }
+                        },
+                        status_code=201,
+                    )
+                return _Resp({"post": {"_id": "post_th_async", "status": "processing", "platforms": []}}, status_code=202)
+            raise AssertionError(f"Unexpected POST: {url}")
+
+        def fake_put(url, headers=None, data=None, timeout=300):
+            puts_sent.append((url, dict(headers or {})))
+            return _Resp({}, status_code=200)
+
+        with tempfile.TemporaryDirectory() as td:
+            vid = Path(td) / "final.mp4"
+            vid.write_bytes(b"mp4-binary-test")
+            with (
+                mock.patch.dict(os.environ, {"ZERNIO_TIKTOK_ACCOUNT_ID": "", "ZERNIO_THREADS_ACCOUNT_ID": ""}, clear=False),
+                mock.patch.object(publish_all.requests, "get", side_effect=fake_get),
+                mock.patch.object(publish_all.requests, "post", side_effect=fake_post),
+                mock.patch.object(publish_all.requests, "put", side_effect=fake_put),
+                mock.patch.object(publish_all.time, "sleep", return_value=None),
+            ):
+                accs = publish_all.resolve_zernio_accounts("sk_test_key")
+                self.assertEqual(accs, {"tiktok": "tt_acc_1", "threads": "th_acc_2"})
+
+                pub_url = publish_all.upload_zernio_media(vid, "sk_test_key")
+                self.assertEqual(pub_url, "https://media.zernio.com/temp/test.mp4")
+                self.assertEqual(len(puts_sent), 1)
+                self.assertNotIn("Authorization", puts_sent[0][1])
+
+                tt_url = publish_all.publish_zernio_platform("tiktok", accs["tiktok"], pub_url, "Caption TikTok #AI", "sk_test_key")
+                self.assertEqual(tt_url, "https://www.tiktok.com/@zamallrock/video/12345")
+                tt_spec = posts_sent[0]["platforms"][0]["platformSpecificData"]
+                self.assertEqual(tt_spec["privacyLevel"], "PUBLIC_TO_EVERYONE")
+                self.assertTrue(tt_spec["contentPreviewConfirmed"])
+                self.assertTrue(tt_spec["expressConsentGiven"])
+
+                long_th = ("Caption Threads panjang sekali " * 25).strip()
+                th_url = publish_all.publish_zernio_platform("threads", accs["threads"], pub_url, long_th, "sk_test_key")
+                self.assertEqual(th_url, "https://www.threads.com/@zamallrock/post/abc123")
+                self.assertLessEqual(len(posts_sent[1]["content"]), 500)
+                self.assertEqual(poll_count["n"], 2)
+
+    def test_format_report_includes_threads_and_env_example_has_zernio(self):
+        rep_txt = notify_telegram.format_report({
+            "mode": "motion",
+            "dry_run": False,
+            "topic": "Topik Zernio",
+            "publish": {
+                "youtube": {"ok": True, "detail": "https://youtube.com/shorts/1"},
+                "instagram": {"ok": True, "detail": "https://www.instagram.com/reel/1/"},
+                "facebook": {"ok": True, "skipped": True, "detail": "skip"},
+                "tiktok": {"ok": True, "detail": "https://www.tiktok.com/@zamallrock/video/1"},
+                "threads": {"ok": True, "detail": "https://www.threads.com/@zamallrock/post/1"},
+            },
+        })
+        self.assertIn("<b>TIKTOK:</b>", rep_txt)
+        self.assertIn("<b>THREADS:</b>", rep_txt)
+        env_ex = (ROOT / ".env.example").read_text(encoding="utf-8")
+        self.assertIn("ZERNIO_API_KEY=", env_ex)
 
 
 class MakeVoiceoverTests(unittest.TestCase):

@@ -1,8 +1,8 @@
 # ZR Studio Automation (`ZR_Studio_Automation`)
 
-> Automated 9:16 short-form video studio for `@zamallrock`: motion graphics, 2D animation, Gemini TTS voiceover, auto thumbnails, and 4-platform publishing.
+> Automated 9:16 short-form video studio for `@zamallrock`: motion graphics, 2D animation, Gemini TTS voiceover, auto thumbnails, and multi-platform publishing (YouTube Shorts, Instagram Reels, TikTok, Threads, Facebook).
 
-Repositori produksi video otomatis 9:16 untuk 4 akun `@zamallrock` (YouTube Shorts, TikTok, Instagram Reels, Facebook Reels) berbasis Google Antigravity Remote dan Antigravity Automations.
+Repositori produksi video otomatis 9:16 untuk akun `@zamallrock` (YouTube Shorts, Instagram Reels, TikTok, Threads, dan opsional Facebook Page) berbasis Google Antigravity Remote dan Antigravity Automations.
 
 Satu repositori ini menampung 2 jalur konten terpisah di bawah folder `content/` dengan 1 set secrets, 1 setup VM, dan 1 pipeline publikasi bersama.
 
@@ -58,7 +58,7 @@ ZR_Studio_Automation/
 ## Cara Pakai di Antigravity Remote & Automations
 
 1. Sambungkan repositori `zamallrock/ZR_Studio_Automation` ke Antigravity Remote.
-2. Isi 1 set environment variables sesuai `.env.example` (`GEMINI_API_KEY`, `GEMINI_API_KEY_2`, token 4 platform, `GH_STAGING_TOKEN`, Telegram, dan `DRY_RUN=true` untuk tes awal).
+2. Isi 1 set environment variables sesuai `.env.example` (`GEMINI_API_KEY`..`_4`, `YOUTUBE_*`, `META_ACCESS_TOKEN`, `GH_STAGING_TOKEN`, `ZERNIO_API_KEY` untuk TikTok + Threads, `TELEGRAM_*`, dan `DRY_RUN=true` untuk tes awal).
 3. Buat 2 jadwal di Antigravity Automations:
    - Jadwal 1 (Motion Tech/AI): salin isi `content/motion/AUTOMATION_PROMPT.md`.
    - Jadwal 2 (Animasi Multi-Style 2D): salin isi `content/animation/AUTOMATION_PROMPT.md`.

@@ -635,6 +635,175 @@ def publish_tiktok(video_path: Path, caption: str) -> str:
     return f"{label} (ID: {publish_id})"
 
 
+ZERNIO_API_BASE = "https://zernio.com/api/v1"
+
+
+def _zernio_headers(api_key: str) -> dict[str, str]:
+    return {
+        "Authorization": f"Bearer {api_key}",
+        "Accept": "application/json",
+        "Content-Type": "application/json",
+    }
+
+
+def _truncate_threads_caption(text: str, limit: int = 500) -> str:
+    clean = (text or "").strip()
+    if len(clean) <= limit:
+        return clean
+    clipped = clean[: max(1, limit - 3)].rsplit(" ", 1)[0].strip()
+    if not clipped:
+        clipped = clean[: max(1, limit - 3)].strip()
+    return f"{clipped}..."
+
+
+def resolve_zernio_accounts(api_key: str) -> dict[str, str]:
+    out: dict[str, str] = {}
+    tt_override = _env("ZERNIO_TIKTOK_ACCOUNT_ID")
+    th_override = _env("ZERNIO_THREADS_ACCOUNT_ID")
+    if tt_override:
+        out["tiktok"] = tt_override
+    if th_override:
+        out["threads"] = th_override
+    if not api_key or ("tiktok" in out and "threads" in out):
+        return out
+    try:
+        resp = _require_requests().get(
+            f"{ZERNIO_API_BASE}/accounts",
+            headers=_zernio_headers(api_key),
+            timeout=30,
+        )
+        if not resp.ok:
+            return out
+        payload = resp.json() or {}
+        rows = payload.get("accounts") or payload.get("data") or []
+        for row in rows:
+            if not isinstance(row, dict) or row.get("isActive") is False:
+                continue
+            plat = str(row.get("platform") or "").strip().lower()
+            aid = str(row.get("_id") or row.get("id") or "").strip()
+            if plat in ("tiktok", "threads") and aid and plat not in out:
+                out[plat] = aid
+    except Exception:
+        pass
+    return out
+
+
+def upload_zernio_media(video_path: Path, api_key: str) -> str:
+    if not video_path or not video_path.is_file():
+        raise RuntimeError(f"File video tidak ditemukan untuk Zernio upload: {video_path}")
+    presign_r = _require_requests().post(
+        f"{ZERNIO_API_BASE}/media/presign",
+        headers=_zernio_headers(api_key),
+        json={"filename": video_path.name, "contentType": "video/mp4"},
+        timeout=60,
+    )
+    _raise_with_body(presign_r, "Zernio media presign")
+    presign = presign_r.json() or {}
+    upload_url = str(presign.get("uploadUrl") or presign.get("upload_url") or "").strip()
+    public_url = str(presign.get("publicUrl") or presign.get("public_url") or presign.get("url") or "").strip()
+    if not upload_url or not public_url:
+        raise RuntimeError(f"Zernio presign tidak mengembalikan uploadUrl/publicUrl: {presign}")
+
+    file_size = video_path.stat().st_size
+    with open(video_path, "rb") as f:
+        put_r = _require_requests().put(
+            upload_url,
+            headers={
+                "Content-Type": "video/mp4",
+                "Content-Length": str(file_size),
+            },
+            data=f,
+            timeout=300,
+        )
+    _raise_with_body(put_r, "Zernio media PUT")
+    return public_url
+
+
+def publish_zernio_platform(
+    platform: str,
+    account_id: str,
+    public_url: str,
+    caption: str,
+    api_key: str,
+) -> str:
+    plat = platform.strip().lower()
+    if plat == "tiktok":
+        content = (caption or "").strip()[:2200]
+        plat_entry: dict = {
+            "platform": "tiktok",
+            "accountId": account_id,
+            "platformSpecificData": {
+                "privacyLevel": "PUBLIC_TO_EVERYONE",
+                "allowComment": True,
+                "allowDuet": True,
+                "allowStitch": True,
+                "contentPreviewConfirmed": True,
+                "expressConsentGiven": True,
+            },
+        }
+    elif plat == "threads":
+        content = _truncate_threads_caption(caption, 500)
+        plat_entry = {
+            "platform": "threads",
+            "accountId": account_id,
+        }
+    else:
+        raise ValueError(f"Platform Zernio tidak didukung: {platform}")
+
+    payload = {
+        "content": content,
+        "publishNow": True,
+        "mediaItems": [{"type": "video", "url": public_url}],
+        "platforms": [plat_entry],
+    }
+    headers = _zernio_headers(api_key)
+    create_r = _require_requests().post(
+        f"{ZERNIO_API_BASE}/posts",
+        headers=headers,
+        json=payload,
+        timeout=90,
+    )
+    _raise_with_body(create_r, f"Zernio publish {plat}")
+    created = create_r.json() or {}
+    post_obj = created.get("post") if isinstance(created.get("post"), dict) else created
+    post_id = str((post_obj or {}).get("_id") or (post_obj or {}).get("id") or "").strip()
+
+    in_progress = {"processing", "publishing", "pending", "scheduled", "queued", ""}
+    cur = post_obj or {}
+    if post_id and str(cur.get("status") or "").lower() in in_progress:
+        for _ in range(24):
+            time.sleep(5)
+            poll_r = _require_requests().get(
+                f"{ZERNIO_API_BASE}/posts/{post_id}",
+                headers=headers,
+                timeout=30,
+            )
+            if not poll_r.ok:
+                continue
+            polled = poll_r.json() or {}
+            cur = polled.get("post") if isinstance(polled.get("post"), dict) else polled
+            if str((cur or {}).get("status") or "").lower() not in in_progress:
+                break
+
+    plat_rows = [
+        p for p in ((cur or {}).get("platforms") or [])
+        if isinstance(p, dict) and str(p.get("platform") or "").lower() == plat
+    ]
+    plat_res = plat_rows[0] if plat_rows else {}
+    p_status = str(plat_res.get("status") or (cur or {}).get("status") or "").lower()
+    err_msg = plat_res.get("errorMessage") or plat_res.get("error") or (cur or {}).get("error")
+    if p_status == "failed" or err_msg:
+        raise RuntimeError(f"Zernio {plat} gagal ({p_status}): {err_msg or cur}")
+    if p_status not in ("published", "completed", "success"):
+        raise RuntimeError(f"Zernio {plat} belum selesai (status={p_status}, post_id={post_id})")
+
+    post_url = str(plat_res.get("platformPostUrl") or "").strip()
+    if post_url:
+        return post_url
+    pid = str(plat_res.get("platformPostId") or post_id or "-").strip()
+    return f"Zernio {plat} Published (ID: {pid})"
+
+
 def append_history(history_path: Path, mode: str, episode: dict, qc: dict, publish: dict):
     history_path.parent.mkdir(parents=True, exist_ok=True)
     data = (
@@ -691,7 +860,7 @@ def append_history(history_path: Path, mode: str, episode: dict, qc: dict, publi
 
 def main():
     parser = argparse.ArgumentParser(
-        description="Upload MP4 ke 4 akun @zamallrock + simpan riwayat per jalur konten + laporan Telegram."
+        description="Upload MP4 ke akun @zamallrock (YouTube, Instagram, Facebook, TikTok, Threads) + riwayat + laporan Telegram."
     )
     parser.add_argument("--mode", choices=["motion", "animation"], default="motion", help="Jalur konten: motion atau animation")
     parser.add_argument("--video", help="Path ke file MP4 (default out/<mode>/final.mp4)")
@@ -700,12 +869,12 @@ def main():
     parser.add_argument("--history", help="Path ke history.json (default content/<mode>/history.json)")
     parser.add_argument(
         "--platforms",
-        help="Opsional: daftar platform dipisah koma (youtube,instagram,facebook,tiktok). Default semua platform.",
+        help="Opsional: daftar platform dipisah koma (youtube,instagram,facebook,tiktok,threads). Default semua platform.",
     )
     parser.add_argument("--no-notify", action="store_true", help="Jangan kirim laporan Telegram otomatis")
     args = parser.parse_args()
 
-    valid_platforms = {"youtube", "instagram", "facebook", "tiktok"}
+    valid_platforms = {"youtube", "instagram", "facebook", "tiktok", "threads"}
     selected_platforms = valid_platforms
     if args.platforms:
         selected_platforms = {p.strip().lower() for p in args.platforms.split(",") if p.strip()}
@@ -734,6 +903,7 @@ def main():
             "instagram": {"ok": True, "detail": f"DRY_RUN_OK{suffix}"},
             "facebook": {"ok": True, "detail": f"DRY_RUN_OK{suffix}"},
             "tiktok": {"ok": True, "detail": "DRY_RUN_OK"},
+            "threads": {"ok": True, "detail": "DRY_RUN_OK"},
         }
         for plat in list(results.keys()):
             if plat not in selected_platforms:
@@ -744,17 +914,31 @@ def main():
 
         meta_token = _env("META_ACCESS_TOKEN")
         ig_id = resolve_ig_business_account_id(meta_token) if "instagram" in selected_platforms else ""
+        zernio_key = _env("ZERNIO_API_KEY")
+        zernio_accounts = (
+            resolve_zernio_accounts(zernio_key)
+            if zernio_key and ("tiktok" in selected_platforms or "threads" in selected_platforms)
+            else {}
+        )
 
         yt_ready = _has_all("YOUTUBE_CLIENT_ID", "YOUTUBE_CLIENT_SECRET", "YOUTUBE_REFRESH_TOKEN")
         fb_ready = _has_all("META_ACCESS_TOKEN", "FB_PAGE_ID")
         ig_ready = bool(meta_token and ig_id)
-        tt_ready = bool(_env("TIKTOK_ACCESS_TOKEN")) or _has_all(
+        zernio_tt_id = zernio_accounts.get("tiktok", "")
+        zernio_th_id = zernio_accounts.get("threads", "")
+        tt_legacy_ready = bool(_env("TIKTOK_ACCESS_TOKEN")) or _has_all(
             "TIKTOK_REFRESH_TOKEN", "TIKTOK_CLIENT_KEY", "TIKTOK_CLIENT_SECRET"
         )
 
         results: dict[str, dict] = {}
         gh_staging_items: list[tuple[str, str, str]] = []
         gh_cover_url = None
+        zernio_media_cache: dict[str, str] = {}
+
+        def _get_zernio_media_url() -> str:
+            if "url" not in zernio_media_cache:
+                zernio_media_cache["url"] = upload_zernio_media(video_path, zernio_key)
+            return zernio_media_cache["url"]
         gh_staging_repo = _env("GH_STAGING_REPO") or "zamallrock/zr-reels-staging"
         gh_staging_enabled = bool(
             (_env("GH_STAGING_TOKEN") or shutil.which("gh"))
@@ -799,10 +983,31 @@ def main():
 
             if "tiktok" not in selected_platforms:
                 results["tiktok"] = {"ok": True, "skipped": True, "detail": "Dilewati (tidak dipilih di --platforms)"}
-            elif tt_ready:
+            elif zernio_key and zernio_tt_id:
+                tt_cap = (captions.get("tiktok") or captions.get("instagram") or episode.get("topic") or "").strip()
+                tasks["tiktok"] = lambda c=tt_cap: publish_zernio_platform(
+                    "tiktok", zernio_tt_id, _get_zernio_media_url(), c, zernio_key
+                )
+            elif tt_legacy_ready:
                 tasks["tiktok"] = lambda: publish_tiktok(video_path, captions.get("tiktok", ""))
             else:
-                results["tiktok"] = {"ok": True, "skipped": True, "detail": "Dilewati (credential TikTok belum diisi)"}
+                results["tiktok"] = {"ok": True, "skipped": True, "detail": "Dilewati (credential TikTok / ZERNIO_API_KEY belum diisi)"}
+
+            if "threads" not in selected_platforms:
+                results["threads"] = {"ok": True, "skipped": True, "detail": "Dilewati (tidak dipilih di --platforms)"}
+            elif zernio_key and zernio_th_id:
+                th_cap = (
+                    captions.get("threads")
+                    or captions.get("instagram")
+                    or captions.get("tiktok")
+                    or episode.get("topic")
+                    or ""
+                ).strip()
+                tasks["threads"] = lambda c=th_cap: publish_zernio_platform(
+                    "threads", zernio_th_id, _get_zernio_media_url(), c, zernio_key
+                )
+            else:
+                results["threads"] = {"ok": True, "skipped": True, "detail": "Dilewati (ZERNIO_API_KEY / akun Threads belum diisi)"}
 
             if "instagram" not in selected_platforms:
                 results["instagram"] = {"ok": True, "skipped": True, "detail": "Dilewati (tidak dipilih di --platforms)"}

@@ -181,8 +181,10 @@ def format_report(report: dict) -> str:
             f"<b>Teknis:</b> {res}{fps_part} | {dur}s | {size} MB | {vol} dB"
         )
     lines.append("")
-    lines.append("<b>Status 4 Platform:</b>")
-    for name in ["youtube", "instagram", "facebook", "tiktok"]:
+    lines.append("<b>Status Platform:</b>")
+    for name in ["youtube", "instagram", "facebook", "tiktok", "threads"]:
+        if name == "threads" and name not in publish:
+            continue
         st = publish.get(name, {"ok": False, "detail": "Tidak dijalankan"})
         if st.get("skipped"):
             icon = "⏭️"
