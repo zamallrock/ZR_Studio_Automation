@@ -515,6 +515,78 @@ class MakeVoiceoverTests(unittest.TestCase):
         msg = f"coba key {aiza_key} atau {aq_key} dan abaikan {short_invalid}"
         self.assertEqual(build_voiceover.extract_gemini_keys_from_text(msg), [aiza_key, aq_key])
 
+    def test_sentence_first_dp_aligns_short_sentence_without_drift(self):
+        script = (
+            "Capek nulis prompt panjang yang sama setiap kali buka chat baru? "
+            "Di sinilah Agent Skills bikin kerja AI jauh lebih praktis. "
+            "Konsepnya sederhana. "
+            "Aturan kerja, contoh referensi, dan skrip pendukung disimpan rapi dalam satu folder skill modular. "
+            "Saat kamu kasih tugas tertentu, AI Agent cuma membaca file skill yang memang relevan saja. "
+            "Konteks chat tetap ringan dan fokus, nggak penuh aturan yang lagi nggak dipakai. "
+            "Hasilnya, alur kerja jadi konsisten di setiap proyek, dari penulisan kode sampai pengecekan kualitas. "
+            "Sekali bikin foldernya, AI Agent kamu siap pakai ulang kapan saja, tanpa perlu dijelaskan ulang dari nol."
+        )
+        segs = [
+            (0.000, 3.248),
+            (3.728, 7.152),
+            (7.657, 8.538),
+            (8.854, 14.914),
+            (15.304, 19.978),
+            (20.491, 23.859),
+            (24.382, 27.073),
+            (27.470, 29.862),
+            (30.263, 36.080),
+        ]
+        clauses = build_voiceover._split_clauses(script.split())
+        pairs = build_voiceover._assign_clauses_to_segments(clauses, segs)
+        self.assertEqual(len(pairs), 9)
+        self.assertEqual(" ".join(pairs[2][0]), "Konsepnya sederhana.")
+        self.assertTrue(" ".join(pairs[3][0]).startswith("Aturan kerja,"))
+        self.assertTrue(" ".join(pairs[4][0]).startswith("Saat kamu kasih tugas"))
+        self.assertTrue(" ".join(pairs[5][0]).startswith("Konteks chat tetap"))
+        self.assertTrue(" ".join(pairs[6][0]).startswith("Hasilnya,"))
+        self.assertTrue(" ".join(pairs[7][0]).startswith("dari penulisan kode"))
+        self.assertTrue(" ".join(pairs[8][0]).startswith("Sekali bikin foldernya,"))
+
+    def test_reconcile_aligned_segments_preserves_exact_script_tokens(self):
+        script = "Konteks chat tetap ringan, nggak penuh aturan AI."
+        words = script.split()
+        segs = [(0.0, 2.0), (2.4, 4.5)]
+        raw_asr = [
+            {"index": 0, "text": "Konteks chat tetap ringan"},
+            {"index": 1, "text": "enggak penuh aturan EI"},
+        ]
+        rec = build_voiceover._reconcile_aligned_segments(words, raw_asr, segs)
+        self.assertIsNotNone(rec)
+        assert rec is not None
+        self.assertEqual([w for ws, _ in rec for w in ws], words)
+        self.assertEqual(rec[0][0], ["Konteks", "chat", "tetap", "ringan,"])
+        self.assertEqual(rec[1][0], ["nggak", "penuh", "aturan", "AI."])
+
+    def test_caption_lines_never_cross_sentence_or_silence_and_avoid_orphans(self):
+        timings = [
+            ("Capek", 0.0, 0.3),
+            ("nulis", 0.3, 0.6),
+            ("prompt", 0.6, 0.9),
+            ("panjang", 0.9, 1.3),
+            ("tiap", 1.3, 1.6),
+            ("hari?", 1.6, 1.9),
+            # 0.5s pause between sentence 1 and sentence 2
+            ("Konsepnya", 2.4, 2.8),
+            ("sederhana.", 2.8, 3.2),
+        ]
+        lines = build_voiceover.build_caption_lines_from_timings(timings, 3.5, fps=30)
+        texts = [" ".join(t["text"] for t in ln["tokens"]) for ln in lines]
+        # 6-word sentence splits without leaving 1-word orphan "hari?", and never merges with "Konsepnya"
+        self.assertTrue(all(len(ln["tokens"]) >= 2 for ln in lines), f"orphan line found: {texts}")
+        self.assertEqual(texts[-1], "Konsepnya sederhana.")
+        self.assertGreater(lines[-1]["startFrame"], lines[-2]["endFrame"])
+
+        # SceneCaptions.tsx must not fall back to last line during pauses
+        sc_src = (ROOT / "zr_engine" / "src" / "shared" / "SceneCaptions.tsx").read_text(encoding="utf-8")
+        self.assertNotIn("frame < lines[0].startFrame\n        ? lines[0]\n        : lines[lines.length - 1]", sc_src)
+        self.assertIn("isTrailingHold", sc_src)
+
 
 class PortabilityTests(unittest.TestCase):
     def test_no_hardcoded_old_android_package_path(self):
