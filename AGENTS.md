@@ -24,10 +24,14 @@ Aturan pemisahan:
 2. **Voiceover ketat (Gemini TTS Charon, tanpa ElevenLabs dan tanpa `edge-tts`):**
    - Jalankan `python tools/build_voiceover.py --mode <motion|animation>`.
    - Jangan pernah fallback ke `edge-tts`. Saat semua Gemini API key limit, `build_voiceover.py` mengirim notifikasi Telegram dan menunggu balasan API key baru (`AIza...`) atau perintah `lanjut` hingga 15 menit, lalu otomatis menyambung proses tanpa mengulang dari awal. Jika waktu tunggu habis (`exit code 42`), simpan progres, minta user memperbarui API key di chat, dan lanjutkan tugas begitu key tersedia.
-3. **Quality gate wajib (termasuk 0 black frames & 0 freeze frames):**
+3. **Quality gate wajib (copy/hook lint + 0 black frames & 0 freeze frames):**
+   - Jalankan `python tools/quality_gate.py --mode <motion|animation> --copy-only` sebelum VO untuk mengecek judul (`<= 40` ideal mobile / `<= 60` desktop di luar hashtag), teks cover (2-4 kata tanpa duplikasi judul), dan hook Bahasa Indonesia (bebas klise, 8-18 kata).
    - Jalankan `python tools/quality_gate.py --mode <motion|animation>` sebelum publikasi.
-   - Cek resolusi `1080x1920`, `24-60 fps`, durasi `15-59.5` detik, ukuran `<= 150 MB`, bitrate & warna `bt709`, volume audio `>= -42 dB`, `0` black frame (`blackdetect`), dan `0` freeze frame (`max_freeze_sec: 2.5s`).
-4. **Publikasi dan riwayat terpisah:**
+   - Cek resolusi `1080x1920`, `24-60 fps`, durasi `15-59.5` detik, ukuran `<= 150 MB`, bitrate & warna `bt709`, volume audio `>= -42 dB`, `0` black frame (`blackdetect`), `0` freeze frame (`max_freeze_sec: 2.5s`), serta hasil `copy_lint`.
+4. **Evaluasi & riset mingguan opsional (manual, tanpa API key):**
+   - `python tools/eval_retention.py retention.csv --transcript <file.srt|words.json|motion_episode.json>` (jendela hook Shorts default `5.0s`).
+   - `python tools/research_outliers.py collected.json --min 2.0 --max-duration 65` (ranking outlier terhadap median channel).
+5. **Publikasi dan riwayat terpisah:**
    - Jalankan `python tools/publish_all.py --mode <motion|animation>`.
    - Saat `DRY_RUN=false`, skrip mencatat episode dan `cta_style` ke `content/<mode>/history.json` (untuk rotasi 4 gaya CTA unik tiap hari) serta mengirim laporan sukses beserta foto thumbnail ke Telegram.
    - Commit hanya `content/<mode>/history.json`. Jangan pernah commit `.env`, kunci API, token OAuth, `out/`, `zr_engine/node_modules/`, `vo_*.mp3`, atau `*_episode.json`.

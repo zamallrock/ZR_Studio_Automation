@@ -51,11 +51,13 @@ ZR_Studio_Automation/
 │       └── animation/               # AutoAnimationThumbnail (3 varian gaya)
 ├── tools/
 │   ├── build_voiceover.py           # Gemini 3.8 Flash TTS Charon + per-segment alignment + Voice-Synced Outro (NO edge-tts)
-│   ├── quality_gate.py              # Validasi 1080x1920, fps, durasi, bitrate/bt709, audio, 0 black & freeze frames
+│   ├── quality_gate.py              # Validasi MP4 (1080x1920, bt709, 0 black & freeze) + linter judul/cover/hook Bahasa Indonesia
+│   ├── eval_retention.py            # Evaluasi mingguan retention.csv YouTube Studio khusus Shorts (hook 5s, cliffs, slide)
+│   ├── research_outliers.py         # Riset mingguan video outlier per channel (>= 2x median, tanpa login/API key)
 │   ├── publish_all.py               # Upload YT Shorts, IG Reels, TikTok & Threads (Zernio), FB opsional + history + Telegram
 │   └── notify_telegram.py           # Pengirim laporan teks & foto thumbnail ke Telegram
 ├── tests/
-│   └── test_pipeline.py             # 28 unit & FFmpeg integration tests
+│   └── test_pipeline.py             # Unit & FFmpeg integration tests
 └── out/                             # Di-gitignore (out/motion/ dan out/animation/)
 ```
 
@@ -68,8 +70,18 @@ ZR_Studio_Automation/
    - Jadwal 2 (Animasi Multi-Style 2D): salin isi `content/animation/AUTOMATION_PROMPT.md`.
 4. Setelah kedua tes `DRY_RUN=true` sukses dan laporan beserta foto thumbnail masuk ke Telegram, ubah `DRY_RUN=false`.
 
-## Verifikasi Lokal
+## Verifikasi Lokal & Tool Evaluasi Mingguan
 
 ```bash
 VO_ALIGN_OFFLINE=1 python3 -m unittest discover -s tests -v
+
+# Ranking kandidat hook & cek pasangan judul/cover (pra-VO)
+python3 tools/quality_gate.py --mode motion --copy-only
+python3 tools/quality_gate.py --title "Kenapa AI Agent Butuh MCP? #Shorts" --cover "Hemat 90% Setup" --hook "Prompt AI kamu masih kepanjangan? Ini cara bikin skill rapi dalam 2 menit."
+
+# Evaluasi retensi mingguan (opsional, dari ekspor CSV YouTube Studio)
+python3 tools/eval_retention.py retention.csv --duration 40 --transcript file.srt
+
+# Riset outlier niche mingguan (opsional, tanpa API key)
+python3 tools/research_outliers.py collected.json --min 2.0 --max-duration 65
 ```
