@@ -1,11 +1,11 @@
 # ZR Motion Art Direction, Format & Voiceover Standard
 
 ## 1. Indonesian Voiceover & Multi-API Policy
-- **Primary & Only Engine:** Gemini 3.8 Flash TTS (`gemini-3.8-flash-tts`, `Charon` by default) via [make_voiceover.py](../scripts/make_voiceover.py) with FFmpeg close-mic studio mastering (`48 kHz`, `-16 LUFS`, `LRA ~4 LU`).
+- **Primary & Only Engine:** Gemini 3.8 Flash TTS (`gemini-3.8-flash-tts`, `Charon` by default) via [make_voiceover.py](../scripts/make_voiceover.py) with FFmpeg close-mic studio mastering (`48 kHz`, `256 kbps`, `-15 LUFS`, `LRA ~4.5 LU`).
 - **Key Discovery Order:** `make_voiceover.py` checks `./api/.env`, `./.env`, `.agents/skills/zr-motion/scripts/.env`, and `~/.gemini/config/voice-references/.env`, rotating automatically across `GEMINI_API_KEY`, `GEMINI_API_KEY_1..N`, and comma-separated `GEMINI_API_KEYS` on `429`/server errors.
 - **STRICT NO `edge-tts` FALLBACK:** Never fall back to `edge-tts` (automatically or manually). If all configured Gemini API keys fail or hit quota (`exit 42`), **STOP immediately and notify the user**.
 - **Reference Tone:** [voiceover-profile.json](./voiceover-profile.json).
-- **Script Writing Tone:** Casual, warm, confident young Indonesian creator talking directly to a friend (*"kamu"*, *"bikin"*, *"pakai"*, *"biar nggak"*, *"tinggal..."*, *"simpan dulu biar nggak lupa"*), short punchy 6–14 word sentences. Never stiff newsreader prose.
+- **Script Writing Tone:** Casual, warm, confident young Indonesian creator talking directly to a friend (*"kamu"*, *"bikin"*, *"pakai"*, *"biar nggak"*, *"tinggal..."*, *"simpan dulu biar nggak lupa"*), short punchy 6–14 word sentences. Never stiff newsreader prose. Open with a 6–12 word scroll-stopper hook (zero filler) and close with 1 natural 7–11 word topic-specific CTA sentence synced to Voice-Synced `OutroScene` (`outro.voice_synced: true`, `outro.tail_sec: 0.85`, rotating `outro.cta_style` across `"save_follow"`, `"comment_trigger"`, `"share_friend"`, and `"next_episode"` with unique `kicker`/`headline`/`subline`/`cta_pills`/`robot_mood` per episode).
 
 ## 2. Default Aspect Ratio & `@zamallrock` Watermark
 - **Default Format:** Vertical **`2:3` (`1080×1620`)**, `30 fps` or `60 fps`, designed natively for `2:3` framing (never cropped from `16:9` or `9:16`).
@@ -46,7 +46,8 @@
 ### Pillar B — Motion Effects (`src/motion/`)
 - **Kinetic Typography (`KineticText.tsx`):** Masked line/word reveals (`3–5` frame stagger overlap), velocity skew, highlighted focal keywords, exponential `RollingCounter`.
 - **2.5D Tactile Surfaces (`FluidCard.tsx`, `PhoneMockup.tsx`, `LaptopMockup.tsx`):** Perspective tilt entrances (`rotateX`/`rotateY`), diagonal specular light sweeps, top rim glow, continuous buoyancy float.
-- **Volumetric Atmosphere & Optical FX (`AtmosphereLayer.tsx`, `MotionFX.tsx`):** Continuous 3-layer radial aurora + parallax dot-grid + floating bokeh + `PulseBeacon` + `LightSweepOverlay` + `KineticAccentBar`, synced with `whoosh.mp3`, `focus.mp3`, and ducked `bgm.mp3`.
+- **Volumetric Atmosphere & Optical FX (`AtmosphereLayer.tsx`, `MotionFX.tsx`):** Continuous 3-layer radial aurora + parallax dot-grid + floating bokeh + `PulseBeacon` + `LightSweepOverlay` + `KineticAccentBar` + subtle anti-banding luminance texture, synced with studio `hook-impact.mp3`, `whoosh.mp3`, `focus.mp3`, `outro-stinger.mp3`, and ducked seamless-loop `bgm.mp3` (`256 kbps`).
 
 ### Pillar C — Cinematic Camera (`CameraRig.tsx`, `easing.ts`)
-- Wrap every beat/scene in `CameraRig` (`zoom-in`, `zoom-out`, `whip-up`, `whip-left`, `dolly-left`, `dolly-right` with `sceneDurationFrames` passed explicitly) using studio springs (`SPRING.silk`, `SPRING.snappy`, `SPRING.elastic`, `SPRING.heavy`, `SPRING.whip`) and curves (`EASE.expoOut`, `EASE.quintOut`, `EASE.expoIn`, `EASE.whipInOut`, `EASE.anticipate`).
+- Wrap every beat/scene in `CameraRig` (`zoom-in`, `zoom-out`, `whip-up`, `whip-left`, `dolly-left`, `dolly-right` with `sceneDurationFrames` passed explicitly and capped subtle motion blur `maxBlurPx <= 1.6`, `0` on Scene 1 hook and `OutroScene`) using studio springs (`SPRING.silk`, `SPRING.snappy`, `SPRING.elastic`, `SPRING.heavy`, `SPRING.whip`) and curves (`EASE.expoOut`, `EASE.quintOut`, `EASE.expoIn`, `EASE.whipInOut`, `EASE.anticipate`).
+- Render master MP4 in crisp HD: `--image-format=png --crf=12 --x264-preset=medium --codec=h264 --audio-codec=aac --audio-bitrate=256k --pixel-format=yuv420p --color-space=bt709`.

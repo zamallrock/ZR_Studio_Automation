@@ -229,12 +229,12 @@ export const RobotZRAnimated: React.FC<RobotZRAnimatedProps> = ({
                 display: "block",
               }}
             />
-            {/* Living antenna bulb shimmer synced precisely to measured coordinates (51.25%, 4.92%) */}
+            {/* Living antenna bulb shimmer synced precisely to measured HD coordinates (51.88%, 4.32%) */}
             <div
               style={{
                 position: "absolute",
-                left: "51.25%",
-                top: "4.92%",
+                left: "51.88%",
+                top: "4.32%",
                 width: "14%",
                 height: "9.2%",
                 transform: `translate(-50%, -50%) scale(${(0.85 + ledPulse * 0.35).toFixed(3)})`,

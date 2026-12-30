@@ -64,6 +64,27 @@ export interface EpisodeCaptions {
   facebook: string;
 }
 
+export type OutroCtaStyle =
+  | "save_follow"
+  | "comment_trigger"
+  | "share_friend"
+  | "next_episode";
+
+export interface OutroConfig {
+  enabled?: boolean;
+  voice_synced?: boolean;
+  cta_style?: OutroCtaStyle;
+  tail_sec?: number;
+  duration_sec?: number;
+  kicker?: string;
+  headline?: string;
+  highlight_words?: string[];
+  subline?: string;
+  cta_pills?: string[];
+  robot_mood?: RobotMoodName;
+  handle?: string;
+}
+
 export interface EpisodeData {
   date: string;
   topic: string;
@@ -72,6 +93,7 @@ export interface EpisodeData {
   scenes: SceneItem[];
   captions: EpisodeCaptions;
   thumbnail?: ThumbnailConfig;
+  outro?: OutroConfig;
   caption_lines?: CaptionLine[];
   audio_duration_sec?: number;
   fps?: number;
@@ -79,6 +101,9 @@ export interface EpisodeData {
   has_voiceover?: boolean;
   voiceover_file?: string;
   cover_intro_frames?: number;
+  outro_frames?: number;
+  outro_start_frame?: number;
+  outro_mode?: "voice_synced" | "trailing" | "disabled";
 }
 
 export type AutoVideoProps = {

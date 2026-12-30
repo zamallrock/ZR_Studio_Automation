@@ -1,7 +1,9 @@
 import React from "react";
-import { AbsoluteFill, Img, staticFile } from "remotion";
+import { AbsoluteFill, Img, interpolate, staticFile, useCurrentFrame } from "remotion";
+import { LightSweepOverlay } from "./MotionFX";
 import { RobotMood, RobotZRAnimated } from "./RobotZRAnimated";
 import { AutoVideoProps, PlatformName, ThumbnailConfig } from "./types";
+import { EASE } from "../shared/easing";
 
 // Editorial ZR Obsidian palette (zero dashed orbits, zero dot-grid clutter)
 const THEME = {
@@ -102,7 +104,19 @@ const HeroTitle: React.FC<{
   );
 };
 
-export const AutoThumbnail: React.FC<AutoVideoProps> = ({ episode }) => {
+export interface AutoThumbnailProps extends AutoVideoProps {
+  /** Animate cover intro (push-in + light sweep + zoom-through handoff) while keeping frame 0 razor-sharp */
+  animated?: boolean;
+  /** Duration in frames of the opening cover intro when animated is true */
+  durationFrames?: number;
+}
+
+export const AutoThumbnail: React.FC<AutoThumbnailProps> = ({
+  episode,
+  animated = false,
+  durationFrames = 15,
+}) => {
+  const frame = useCurrentFrame();
   const firstScene = episode.scenes?.[0];
   const cfg: ThumbnailConfig = episode.thumbnail || {};
 
@@ -112,11 +126,40 @@ export const AutoThumbnail: React.FC<AutoVideoProps> = ({ episode }) => {
   const robotMood: RobotMood = cfg.robot_mood || "smirk";
   const pad = getPlatformPadding(cfg.platform);
 
+  const safeDur = Math.max(6, durationFrames);
+  const handoffStart = Math.max(2, safeDur - 4);
+  const zoomScale = animated
+    ? frame <= handoffStart
+      ? interpolate(frame, [0, handoffStart], [1.0, 1.055], {
+          extrapolateLeft: "clamp",
+          extrapolateRight: "clamp",
+          easing: EASE.expoOut,
+        })
+      : interpolate(frame, [handoffStart, safeDur], [1.055, 1.13], {
+          extrapolateLeft: "clamp",
+          extrapolateRight: "clamp",
+          easing: EASE.expoIn,
+        })
+    : 1.0;
+  const coverOpacity = animated
+    ? interpolate(frame, [handoffStart, safeDur], [1, 0], {
+        extrapolateLeft: "clamp",
+        extrapolateRight: "clamp",
+      })
+    : 1;
+  const glowBoost = animated
+    ? interpolate(frame, [0, handoffStart], [0.30, 0.44], {
+        extrapolateLeft: "clamp",
+        extrapolateRight: "clamp",
+      })
+    : 0.30;
+
   return (
     <AbsoluteFill
       style={{
         background: `linear-gradient(175deg, ${THEME.bgDeep} 0%, ${THEME.bgStage} 46%, #07080D 100%)`,
         overflow: "hidden",
+        opacity: coverOpacity,
       }}
     >
       <ThumbnailFontStyles />
@@ -125,13 +168,21 @@ export const AutoThumbnail: React.FC<AutoVideoProps> = ({ episode }) => {
       <AbsoluteFill
         style={{
           background:
-            "radial-gradient(ellipse 68% 48% at 50% 42%, rgba(150, 53, 218, 0.30) 0%, rgba(105, 10, 174, 0.14) 44%, transparent 76%)",
+            `radial-gradient(ellipse 68% 48% at 50% 42%, rgba(150, 53, 218, ${glowBoost.toFixed(3)}) 0%, rgba(105, 10, 174, 0.16) 44%, transparent 76%)`,
         }}
       />
       <AbsoluteFill
         style={{
           background:
-            "linear-gradient(125deg, rgba(105, 10, 174, 0.18) 0%, transparent 42%, rgba(34, 211, 238, 0.06) 100%)",
+            "linear-gradient(125deg, rgba(105, 10, 174, 0.18) 0%, transparent 42%, rgba(34, 211, 238, 0.08) 100%)",
+        }}
+      />
+      {/* Subtle architectural anti-banding dither */}
+      <AbsoluteFill
+        style={{
+          backgroundImage:
+            "repeating-linear-gradient(0deg, rgba(255,255,255,0.012) 0px, rgba(255,255,255,0.012) 1px, transparent 1px, transparent 3px)",
+          pointerEvents: "none",
         }}
       />
 
@@ -149,6 +200,8 @@ export const AutoThumbnail: React.FC<AutoVideoProps> = ({ episode }) => {
           flexDirection: "column",
           alignItems: "center",
           justifyContent: "space-between",
+          transform: `scale(${zoomScale.toFixed(4)})`,
+          transformOrigin: "50% 46%",
         }}
       >
         {/* Editorial minimalist kicker flanked by subtle hairlines */}
@@ -251,6 +304,14 @@ export const AutoThumbnail: React.FC<AutoVideoProps> = ({ episode }) => {
           />
         </div>
       </div>
+
+      {animated && (
+        <LightSweepOverlay
+          color={THEME.primary}
+          startFrame={1}
+          durationFrames={Math.max(8, handoffStart)}
+        />
+      )}
     </AbsoluteFill>
   );
 };

@@ -205,8 +205,8 @@ def main():
 
     cmd = [
         ffmpeg_bin, "-y", "-i", raw_wav,
-        "-af", "highpass=f=80,equalizer=f=170:t=q:w=1.2:g=2.0,equalizer=f=3200:t=q:w=1.4:g=1.8,acompressor=threshold=-20dB:ratio=3.2:attack=12:release=120:makeup=2.5,loudnorm=I=-16:TP=-1.5:LRA=4",
-        "-ar", "48000", "-c:a", "libmp3lame", "-b:a", "192k", out_mp3,
+        "-af", "highpass=f=80,equalizer=f=170:t=q:w=1.2:g=2.0,equalizer=f=3200:t=q:w=1.4:g=1.8,acompressor=threshold=-20dB:ratio=3.2:attack=12:release=120:makeup=2.5,loudnorm=I=-15:TP=-1.2:LRA=4.5",
+        "-ar", "48000", "-c:a", "libmp3lame", "-b:a", "256k", out_mp3,
     ]
     proc = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
     if os.path.exists(raw_wav):

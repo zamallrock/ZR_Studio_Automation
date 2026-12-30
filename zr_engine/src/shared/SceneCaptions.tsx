@@ -28,6 +28,8 @@ export interface SceneCaptionsProps {
   fontSizePx?: number;
   /** Delay before fade-in when inside a Sequence transition (0 when mounted at root) */
   fadeInDelayFrames?: number;
+  /** Optional frame after which captions fade out completely (used before OutroScene) */
+  hideAfterFrame?: number;
 }
 
 const estimateSyllables = (word: string): number => {
@@ -132,24 +134,31 @@ export const SceneCaptions: React.FC<SceneCaptionsProps> = ({
   maxWidthPx = 920,
   fontSizePx = 36,
   fadeInDelayFrames = 0,
+  hideAfterFrame,
 }) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
 
   if (!lines || lines.length === 0) return null;
+  if (typeof hideAfterFrame === "number" && frame >= hideAfterFrame) return null;
 
   const activeIndex = lines.findIndex(
     (line) => frame >= line.startFrame && frame < line.endFrame,
   );
+  const lastLine = lines[lines.length - 1];
+  const trailingFadeFrames = 12;
+  const isTrailingHold =
+    activeIndex < 0 &&
+    lastLine &&
+    frame >= lastLine.endFrame &&
+    frame < lastLine.endFrame + trailingFadeFrames;
+
   const currentLine =
-    activeIndex >= 0
-      ? lines[activeIndex]
-      : frame < lines[0].startFrame
-        ? lines[0]
-        : lines[lines.length - 1];
+    activeIndex >= 0 ? lines[activeIndex] : isTrailingHold ? lastLine : null;
 
   if (!currentLine) return null;
 
+  const resolvedIndex = activeIndex >= 0 ? activeIndex : lines.length - 1;
   const localFrame = Math.max(0, frame - currentLine.startFrame);
   const pop = spring({
     frame: localFrame,
@@ -166,6 +175,14 @@ export const SceneCaptions: React.FC<SceneCaptionsProps> = ({
           { extrapolateLeft: "clamp", extrapolateRight: "clamp" },
         )
       : 1;
+  const trailingFade = isTrailingHold
+    ? interpolate(
+        frame,
+        [lastLine.endFrame, lastLine.endFrame + trailingFadeFrames],
+        [1, 0],
+        { extrapolateLeft: "clamp", extrapolateRight: "clamp" },
+      )
+    : 1;
   const fadeOut = sceneDurationFrames
     ? interpolate(
         frame,
@@ -174,7 +191,16 @@ export const SceneCaptions: React.FC<SceneCaptionsProps> = ({
         { extrapolateLeft: "clamp", extrapolateRight: "clamp" },
       )
     : 1;
-  const wrapOpacity = fadeIn * fadeOut;
+  const hideFade =
+    typeof hideAfterFrame === "number"
+      ? interpolate(
+          frame,
+          [hideAfterFrame - 6, hideAfterFrame],
+          [1, 0],
+          { extrapolateLeft: "clamp", extrapolateRight: "clamp" },
+        )
+      : 1;
+  const wrapOpacity = fadeIn * fadeOut * trailingFade * hideFade;
 
   return (
     <div
@@ -215,7 +241,7 @@ export const SceneCaptions: React.FC<SceneCaptionsProps> = ({
 
           return (
             <span
-              key={`${activeIndex}-${i}`}
+              key={`${resolvedIndex}-${i}`}
               style={{
                 fontFamily: "'Plus Jakarta Sans', sans-serif",
                 fontSize: fontSizePx,

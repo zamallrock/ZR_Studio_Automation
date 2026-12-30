@@ -73,6 +73,18 @@ def verify_video(video_path: Path, report_path: Path, max_freeze_sec: float = 2.
         fps = 0.0
     duration = float(info.get("format", {}).get("duration", 0))
     size_mb = video_path.stat().st_size / 1_048_576
+    v_bitrate_raw = v_stream.get("bit_rate") or info.get("format", {}).get("bit_rate") or 0
+    a_bitrate_raw = a_stream.get("bit_rate") or 0
+    try:
+        video_bitrate_mbps = round(float(v_bitrate_raw) / 1_000_000.0, 2) if v_bitrate_raw else 0.0
+    except Exception:
+        video_bitrate_mbps = 0.0
+    try:
+        audio_bitrate_kbps = round(float(a_bitrate_raw) / 1000.0, 1) if a_bitrate_raw else 0.0
+    except Exception:
+        audio_bitrate_kbps = 0.0
+    pix_fmt = str(v_stream.get("pix_fmt") or "")
+    color_space = str(v_stream.get("color_space") or v_stream.get("color_primaries") or "")
 
     if (width, height) != (1080, 1920):
         raise RuntimeError(f"QC GAGAL: Resolusi {width}x{height}, wajib 1080x1920 (9:16).")
@@ -111,6 +123,10 @@ def verify_video(video_path: Path, report_path: Path, max_freeze_sec: float = 2.
         "fps": fps,
         "duration_sec": round(duration, 2),
         "size_mb": round(size_mb, 2),
+        "video_bitrate_mbps": video_bitrate_mbps,
+        "audio_bitrate_kbps": audio_bitrate_kbps,
+        "pix_fmt": pix_fmt,
+        "color_space": color_space,
         "mean_volume_db": mean_db,
         "black_frame_events": 0,
         "freeze_frame_events": 0,

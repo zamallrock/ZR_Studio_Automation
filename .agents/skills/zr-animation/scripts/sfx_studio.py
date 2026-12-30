@@ -28,6 +28,13 @@ import numpy as np
 SR = 48000
 DEFAULT_SFX_LEVEL = 0.50   # Half of active voiceover RMS
 DEFAULT_BGM_LEVEL = 0.25   # Half of SFX RMS (= 0.25x voiceover)
+STUDIO_SFX_DIR = Path(__file__).resolve().parents[4] / "zr_engine" / "public" / "sfx"
+STUDIO_SFX_FILES: dict[str, str] = {
+    "hook_impact": "hook-impact.mp3",
+    "outro_stinger": "outro-stinger.mp3",
+    "whoosh": "whoosh.mp3",
+    "focus": "focus.mp3",
+}
 
 YT_SFX_QUERIES: dict[str, tuple[str, float]] = {
     "whoosh": ("short soft air whoosh transition sound effect no copyright", 0.45),
@@ -127,7 +134,7 @@ def extract_clean_transient(samples: np.ndarray, sr: int = SR, max_dur_sec: floa
     return clip
 
 
-def tile_bgm_to_duration(bgm: np.ndarray, target_len: int, target_rms: float = 0.08) -> np.ndarray:
+def tile_bgm_to_duration(bgm: np.ndarray, target_len: int, target_rms: float = 0.08, fade_tail_sec: float = 0.55) -> np.ndarray:
     """Normalize BGM gently, loop with crossfade if shorter than video, and fade head/tail."""
     if len(bgm) < SR:
         return np.zeros(target_len, dtype=np.float32)
@@ -150,7 +157,7 @@ def tile_bgm_to_duration(bgm: np.ndarray, target_len: int, target_rms: float = 0
         pos += step
 
     head = min(target_len // 5, int(0.6 * SR))
-    tail = min(target_len // 4, int(0.9 * SR))
+    tail = min(target_len // 4, int(max(0.1, fade_tail_sec) * SR))
     out[:head] *= np.linspace(0.0, 1.0, head, dtype=np.float32)
     out[-tail:] *= np.linspace(1.0, 0.0, tail, dtype=np.float32)
     return np.clip(out, -0.5, 0.5).astype(np.float32)
@@ -368,6 +375,29 @@ def generate_ambient_bed(dur_sec: float) -> np.ndarray:
 
 
 def load_sfx_clip(kind: str, seed: int, use_yt: bool, cache_dir: Path, timeout_sec: int) -> tuple[np.ndarray, str]:
+    studio_fname = STUDIO_SFX_FILES.get(kind)
+    if studio_fname and shutil.which("ffmpeg"):
+        studio_path = STUDIO_SFX_DIR / studio_fname
+        if studio_path.is_file():
+            try:
+                with tempfile.TemporaryDirectory() as td:
+                    dec = Path(td) / "sfx.wav"
+                    subprocess.run(
+                        [
+                            "ffmpeg", "-y", "-loglevel", "error",
+                            "-i", str(studio_path),
+                            "-ar", str(SR), "-ac", "1", "-c:a", "pcm_s16le",
+                            str(dec),
+                        ],
+                        check=True,
+                        capture_output=True,
+                        timeout=15,
+                    )
+                    samples, _ = read_wav_mono(dec)
+                    if len(samples) > int(0.02 * SR):
+                        return samples, f"studio:{studio_fname}"
+            except Exception:
+                pass
     if use_yt:
         q_info = YT_SFX_QUERIES.get(kind, (f"short {kind} sound effect no copyright", 0.50))
         wav = fetch_yt_audio(q_info[0], f"sfx_{kind}", cache_dir, max_duration_sec=90, is_sfx=True, target_sfx_dur=q_info[1], timeout_sec=timeout_sec)
@@ -458,12 +488,17 @@ def main() -> None:
         if repo_bgm.is_file():
             args.bgm_file = str(repo_bgm)
 
+    voice_len = len(voice)
+    target_len = max(voice_len, int(round(float(timeline.get("duration_sec", voice_len / SR)) * SR)))
+
     voice_stem = voice * 0.94
-    voice_rms = max(0.02, active_rms(voice_stem))
+    if len(voice_stem) < target_len:
+        voice_stem = np.pad(voice_stem, (0, target_len - len(voice_stem)), mode="constant")
+    voice_rms = max(0.02, active_rms(voice * 0.94))
     target_sfx_rms = voice_rms * args.sfx_level
     bgm_ratio = args.bgm_level if args.bgm_level is not None else round(args.sfx_level * 0.5, 4)
 
-    sfx_stem = np.zeros_like(voice)
+    sfx_stem = np.zeros(target_len, dtype=np.float32)
     sfx_report: list[dict[str, Any]] = []
     sfx_cache: dict[str, tuple[np.ndarray, str]] = {}
 
@@ -499,11 +534,11 @@ def main() -> None:
     sfx_path = out_dir / "sfx_stem.wav"
     write_wav_mono(sfx_path, sfx_stem, SR)
 
-    dur_sec = len(voice) / SR
+    dur_sec = target_len / SR
     bgm_source = "disabled"
     actual_bgm_rms = 0.0
     if args.no_bed or bgm_ratio <= 0:
-        bed = np.zeros_like(voice)
+        bed = np.zeros(target_len, dtype=np.float32)
     else:
         bgm_file = Path(args.bgm_file).resolve() if args.bgm_file else None
         raw_bed, bgm_source = load_bgm_bed(
@@ -519,6 +554,20 @@ def main() -> None:
         raw_rms = max(1e-5, float(np.sqrt(np.mean(raw_bed ** 2))))
         target_bgm_rms = voice_rms * bgm_ratio
         bed = (raw_bed * (target_bgm_rms / raw_rms)).astype(np.float32)
+
+        # Gentle post-voice swell + clean fade-out across outro music tail
+        if target_len > voice_len:
+            tail_len = target_len - voice_len
+            ramp_len = min(int(0.25 * SR), max(1, tail_len // 2))
+            fade_len = min(int(0.55 * SR), max(1, tail_len - ramp_len // 2))
+            env = np.ones(tail_len, dtype=np.float32)
+            env[:ramp_len] = np.linspace(1.0, 1.45, ramp_len, dtype=np.float32)
+            if tail_len > ramp_len:
+                env[ramp_len:] = 1.45
+            if fade_len > 0:
+                env[-fade_len:] *= np.linspace(1.0, 0.0, fade_len, dtype=np.float32)
+            bed[voice_len:target_len] *= env
+
         actual_bgm_rms = float(np.sqrt(np.mean(bed ** 2)))
 
     # Match bed sample length exactly to voice_stem so off-by-one ffmpeg trims never fail broadcast

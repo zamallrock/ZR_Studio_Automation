@@ -159,7 +159,7 @@
     import { CameraRig } from './core/camera.js';
     import { renderTransition } from './core/transitions.js';
     import { clamp } from './core/math.js';
-    import { drawCaptions } from './core/styles.js';
+    import { drawCaptions, drawOutroOverlay } from './core/styles.js';
 
     const params = new URLSearchParams(location.search);
     const projectUrl = params.get('project') || './';
@@ -331,6 +331,18 @@
         );
       } else {
         renderBeat(beatState, f);
+      }
+
+      // Topic-specific branded outro overlay inside 9:16 Safe-Zone (above captions & watermark)
+      if (beatState.beat.outro && beatState.beat.outro.enabled !== false) {
+        drawOutroOverlay(
+          ctx,
+          w,
+          h,
+          beatState.localT,
+          beatState.duration,
+          beatState.beat.outro
+        );
       }
 
       // Word-synced @zamallrock dark pill captions

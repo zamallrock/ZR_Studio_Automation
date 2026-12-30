@@ -20,7 +20,10 @@ Self-contained motion-graphics production skill for Remotion (Antigravity Remote
    - **HP / Smartphone topics:** Use animated `PhoneMockup.tsx` (`tapCues`, mobile UI).
    - **Laptop / PC / Web / Terminal topics:** Use animated `LaptopMockup.tsx` (`"laptop"` or `"desktop"`, `cursorCues`).
    - **Other topics:** Use animated diagrams, node graphs, meters, or SVG path illustrations instead of plain static text cards.
-4. **Cinematic Motion:** Wrap every scene in `CameraRig` (with explicit `sceneDurationFrames`), use `AtmosphereLayer`, `FluidCard`, `KineticText`, `MotionFX`, `Bricolage Grotesque` + `Plus Jakarta Sans` + `IBM Plex Mono`, plus `whoosh.mp3`, `focus.mp3`, and ducked `bgm.mp3`.
+4. **Cinematic Motion & Audio:** Wrap every scene in `CameraRig` (with explicit `sceneDurationFrames` and capped subtle blur), use `AtmosphereLayer`, `FluidCard`, `KineticText`, `MotionFX`, `Bricolage Grotesque` + `Plus Jakarta Sans` + `IBM Plex Mono`, plus studio 48 kHz stereo `hook-impact.mp3`, `whoosh.mp3`, `focus.mp3`, `outro-stinger.mp3`, and ducked seamless-loop `bgm.mp3` (`256 kbps`).
+5. **Hook Intro & Voice-Synced Branded Outro (Unique Per Topic):**
+   - **3-Second Scroll-Stopper Hook:** Start narration with a punchy 6-12 word curiosity/problem line (no filler like *"Halo guys"*), paired with `cover_intro_frames: 15` animated `AutoThumbnail` intro + `sfx/hook-impact.mp3` (frame 0 stays 100% sharp and opaque).
+   - **Voice-Synced `OutroScene` + 4-Style CTA Rotation:** End narration with 1 natural 7-11 word closing CTA line tailored to today's topic, rotating `outro.cta_style` across `"save_follow"`, `"comment_trigger"`, `"share_friend"`, and `"next_episode"` (check `content/motion/history.json` so consecutive days never repeat). Set `outro.voice_synced: true` and `outro.tail_sec: 0.85`; `tools/build_voiceover.py` snaps `outro_start_frame` directly to the start of the spoken CTA sentence so `OutroScene`, ducked `sfx/outro-stinger.mp3` (`0.34`), spoken CTA captions, and the `0.85s` BGM swell/fade-out stay tightly synced. Keep a persistent `@zamallrock` glass badge at `bottom: 330px`.
 5. **Watermark (`@zamallrock`), Caption Pill & Maskot Robot ZR:**
    - Watermark: `badge-zamallrock-glass.png` (or `dark`/`light` variants) at **`width: 180px`**, `bottom: 24px`, opacity `0.85–0.92` on `2:3` (`bottom: 330px` on `9:16` Safe-Zone; `width: 190px`, `bottom: 24px, right: 44px` on `16:9`).
    - Caption Pill (`<SceneCaptions />`): Dark glass pill (`rgba(10, 6, 22, 0.88)`) with `#C084FC` active-word highlight & `#070510` bold text at `bottom: 106px` on `2:3` (`bottom: 396px` on `9:16` Safe-Zone).
@@ -46,9 +49,10 @@ For exact TypeScript props and exports of all 11 primitives, read [motion-primit
    python3 ../.agents/skills/zr-motion/scripts/make_voiceover.py "<script>" "public/audio/vo.mp3"
    ```
 4. **Build scenes in `src/`:** Import primitives from `./motion/` (`CameraRig`, `AtmosphereLayer`, `FluidCard`, `KineticWordStream`, `MaskedLineReveal`, `RollingCounter`, `PhoneMockup`, `LaptopMockup`, `RobotZRBuddy`, `RobotZRAnimated`, `PulseBeacon`, `LightSweepOverlay`, `KineticAccentBar`) and shared utilities from `../shared/` (`SceneCaptions`, `SPRING`, `EASE`).
-5. **Verify & Render:**
+5. **Verify & Render (HD):**
    ```bash
-   npx remotion still <CompositionId> out/qa.png --frame=30
-   npx remotion render <CompositionId> out/final.mp4 --crf=18
+   npx remotion still <CompositionId> out/qa.png --frame=45
+   npx remotion still <CompositionId> out/qa_outro.png --frame=<total_frames - 25>
+   npx remotion render <CompositionId> out/final.mp4 --image-format=png --crf=12 --x264-preset=medium --codec=h264 --audio-codec=aac --audio-bitrate=256k --pixel-format=yuv420p --color-space=bt709
    ```
    Or preview interactively with `npx remotion studio` (on Android, use `zr-remotion` MCP tools instead of running `npm install` on `/storage/emulated/0`).

@@ -10,7 +10,16 @@ import {
   useCurrentFrame,
   useVideoConfig,
 } from "remotion";
-import { Check, ChevronRight, Terminal, Zap } from "lucide-react";
+import {
+  Bookmark,
+  Check,
+  ChevronRight,
+  MessageCircle,
+  Share2,
+  Sparkles,
+  Terminal,
+  Zap,
+} from "lucide-react";
 import { AutoThumbnail } from "./AutoThumbnail";
 import { CameraRig, CameraTransitionStyle } from "./CameraRig";
 import {
@@ -19,12 +28,12 @@ import {
   RollingCounter,
 } from "./KineticText";
 import { LaptopMockup } from "./LaptopMockup";
-import { LightSweepOverlay } from "./MotionFX";
+import { KineticAccentBar, LightSweepOverlay, PulseBeacon } from "./MotionFX";
 import { PhoneMockup } from "./PhoneMockup";
 import { RobotZRAnimated } from "./RobotZRAnimated";
 import { SceneCaptions, buildAutoCaptionLines } from "../shared/SceneCaptions";
 import { EASE, SPRING, progressBetween } from "../shared/easing";
-import { AccentName, AutoVideoProps, SceneItem } from "./types";
+import { AccentName, AutoVideoProps, EpisodeData, SceneItem } from "./types";
 
 const PALETTE = {
   bgDeep: "#090A10",
@@ -118,6 +127,10 @@ const FontStyles: React.FC = () => {
       src: url('${staticFile("fonts/IBMPlexMono-600.woff2")}') format('woff2');
       font-weight: 600;
       font-style: normal;
+    }
+    body, div, span, p {
+      -webkit-font-smoothing: antialiased;
+      text-rendering: geometricPrecision;
     }
   `;
   return <style>{css}</style>;
@@ -313,7 +326,8 @@ const LaptopStageVisual: React.FC<{
   scene: SceneItem;
   primary: string;
   secondary: string;
-}> = ({ scene, primary, secondary }) => {
+  enableAudio?: boolean;
+}> = ({ scene, primary, secondary, enableAudio = false }) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
   const items = scene.ui_items.slice(0, 3);
@@ -332,6 +346,12 @@ const LaptopStageVisual: React.FC<{
 
   return (
     <div style={{ position: "relative", width: "100%", display: "flex", flexDirection: "column", alignItems: "center" }}>
+      {enableAudio &&
+        laptopCursorCues.map((cue, idx) => (
+          <Sequence key={`laptop-sfx-${idx}`} from={cue.clickFrame} durationInFrames={10}>
+            <Audio src={staticFile("sfx/focus.mp3")} volume={0.24} />
+          </Sequence>
+        ))}
       {/* Official Robot ZR peeking warmly above upper-right of the 3D laptop */}
       <div
         style={{
@@ -497,7 +517,8 @@ const PhoneStageVisual: React.FC<{
   scene: SceneItem;
   primary: string;
   secondary: string;
-}> = ({ scene, primary, secondary }) => {
+  enableAudio?: boolean;
+}> = ({ scene, primary, secondary, enableAudio = false }) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
   const items = scene.ui_items.slice(0, 3);
@@ -527,6 +548,12 @@ const PhoneStageVisual: React.FC<{
         paddingRight: 8,
       }}
     >
+      {enableAudio &&
+        phoneTapCues.map((cue, idx) => (
+          <Sequence key={`phone-sfx-${idx}`} from={cue.frame} durationInFrames={10}>
+            <Audio src={staticFile("sfx/focus.mp3")} volume={0.24} />
+          </Sequence>
+        ))}
       {/* Left: Official Robot ZR leaning slightly toward the Phone */}
       <div
         style={{
@@ -555,7 +582,7 @@ const PhoneStageVisual: React.FC<{
           height={640}
           startFrame={8}
           tiltDirection="right"
-          restingTiltDeg={-10}
+          restingTiltDeg={-7}
           accentColor={primary}
           secondaryColor={secondary}
           statusTime={scene.phone_status_time || "09:41"}
@@ -711,12 +738,13 @@ const SceneVisual: React.FC<{
   scene: SceneItem;
   primary: string;
   secondary: string;
-}> = ({ scene, primary, secondary }) => {
+  enableAudio: boolean;
+}> = ({ scene, primary, secondary, enableAudio }) => {
   if (scene.visual_type === "phone") {
-    return <PhoneStageVisual scene={scene} primary={primary} secondary={secondary} />;
+    return <PhoneStageVisual scene={scene} primary={primary} secondary={secondary} enableAudio={enableAudio} />;
   }
   if (scene.visual_type === "laptop") {
-    return <LaptopStageVisual scene={scene} primary={primary} secondary={secondary} />;
+    return <LaptopStageVisual scene={scene} primary={primary} secondary={secondary} enableAudio={enableAudio} />;
   }
   return <DeskFlowVisual scene={scene} primary={primary} secondary={secondary} />;
 };
@@ -728,22 +756,33 @@ const SceneBeat: React.FC<{
   hookBadge: string;
   durationFrames: number;
   enableAudio: boolean;
-}> = ({ scene, sceneIndex, totalScenes, hookBadge, durationFrames, enableAudio }) => {
+  hasOutro: boolean;
+}> = ({ scene, sceneIndex, totalScenes, hookBadge, durationFrames, enableAudio, hasOutro }) => {
+  const frame = useCurrentFrame();
   const { primary, secondary } = getAccentHex(scene.accent);
   const enterStyle = CAMERA_STYLES[sceneIndex % CAMERA_STYLES.length];
   const exitStyle = CAMERA_STYLES[(sceneIndex + 1) % CAMERA_STYLES.length];
-  const isLast = sceneIndex === totalScenes - 1;
+  const isLast = sceneIndex === totalScenes - 1 && !hasOutro;
   const sfxFile = scene.sfx === "focus" ? "sfx/focus.mp3" : "sfx/whoosh.mp3";
+  const hookDotPulse = 0.65 + 0.35 * (0.5 + 0.5 * Math.sin(frame * 0.28));
 
   return (
     <AbsoluteFill>
-      {enableAudio && <Audio src={staticFile(sfxFile)} volume={0.34} />}
+      {enableAudio &&
+        (sceneIndex === 0 ? (
+          <Sequence from={4} durationInFrames={16}>
+            <Audio src={staticFile("sfx/whoosh.mp3")} volume={0.30} />
+          </Sequence>
+        ) : (
+          <Audio src={staticFile(sfxFile)} volume={0.42} />
+        ))}
       <CameraRig
         enterStyle={enterStyle}
         exitStyle={exitStyle}
         sceneDurationFrames={durationFrames}
         noExit={isLast}
-        driftScale={0.032}
+        driftScale={0.024}
+        maxBlurPx={sceneIndex === 0 ? 0 : 1.6}
       >
         {/* Clean 9:16 Safe-Zone Stage above SceneCaptions (bottom: 396px) */}
         <div
@@ -762,28 +801,75 @@ const SceneBeat: React.FC<{
         >
           {/* Minimalist editorial header */}
           <div style={{ display: "flex", flexDirection: "column", gap: 16, flexShrink: 0 }}>
-            <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
-              <span
-                style={{
-                  fontFamily: "'IBM Plex Mono', monospace",
-                  fontSize: 20,
-                  fontWeight: 600,
-                  letterSpacing: "0.2em",
-                  textTransform: "uppercase",
-                  color: primary,
-                }}
-              >
-                {sceneIndex === 0 ? hookBadge : `0${sceneIndex + 1} / 0${totalScenes}`}
-              </span>
-              <div
-                style={{
-                  height: 1.5,
-                  flex: 1,
-                  maxWidth: 160,
-                  background: `linear-gradient(90deg, ${primary}99, transparent)`,
-                }}
-              />
-            </div>
+            {sceneIndex === 0 ? (
+              <div style={{ display: "flex", alignItems: "center", gap: 18 }}>
+                <div
+                  style={{
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: 10,
+                    padding: "8px 18px",
+                    borderRadius: 999,
+                    backgroundColor: "rgba(150, 53, 218, 0.20)",
+                    border: `1.5px solid ${primary}88`,
+                    boxShadow: `0 0 24px ${primary}33`,
+                  }}
+                >
+                  <div
+                    style={{
+                      width: 9,
+                      height: 9,
+                      borderRadius: "50%",
+                      backgroundColor: PALETTE.cyan,
+                      boxShadow: `0 0 12px ${PALETTE.cyan}`,
+                      opacity: hookDotPulse,
+                    }}
+                  />
+                  <span
+                    style={{
+                      fontFamily: "'IBM Plex Mono', monospace",
+                      fontSize: 19,
+                      fontWeight: 600,
+                      letterSpacing: "0.18em",
+                      textTransform: "uppercase",
+                      color: PALETTE.textMain,
+                    }}
+                  >
+                    {hookBadge}
+                  </span>
+                </div>
+                <KineticAccentBar
+                  color={primary}
+                  secondaryColor={secondary}
+                  startFrame={4}
+                  width={132}
+                  height={4}
+                />
+              </div>
+            ) : (
+              <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
+                <span
+                  style={{
+                    fontFamily: "'IBM Plex Mono', monospace",
+                    fontSize: 20,
+                    fontWeight: 600,
+                    letterSpacing: "0.2em",
+                    textTransform: "uppercase",
+                    color: primary,
+                  }}
+                >
+                  {`0${sceneIndex + 1} / 0${totalScenes}`}
+                </span>
+                <div
+                  style={{
+                    height: 1.5,
+                    flex: 1,
+                    maxWidth: 160,
+                    background: `linear-gradient(90deg, ${primary}99, transparent)`,
+                  }}
+                />
+              </div>
+            )}
 
             <KineticWordStream
               text={scene.headline}
@@ -825,7 +911,12 @@ const SceneBeat: React.FC<{
               width: "100%",
             }}
           >
-            <SceneVisual scene={scene} primary={primary} secondary={secondary} />
+            <SceneVisual
+              scene={scene}
+              primary={primary}
+              secondary={secondary}
+              enableAudio={enableAudio}
+            />
           </div>
         </div>
       </CameraRig>
@@ -835,20 +926,351 @@ const SceneBeat: React.FC<{
   );
 };
 
+const pickOutroPillIcon = (label: string, idx: number, isPrimary: boolean) => {
+  const low = (label || "").toLowerCase();
+  if (/komen|komentar|tanya|diskusi|tulis|cerita|pendapat|pilih/i.test(low)) {
+    return MessageCircle;
+  }
+  if (/simpan|save|bookmark|catat/i.test(low)) {
+    return Bookmark;
+  }
+  if (/bagikan|share|kirim|tag/i.test(low)) {
+    return Share2;
+  }
+  if (/coba|pakai|tes|cek|mulai|praktek|setup/i.test(low)) {
+    return Zap;
+  }
+  return isPrimary ? Sparkles : idx === 0 ? Bookmark : Share2;
+};
+
+const resolveOutroHighlights = (headline: string, explicit?: string[]): string[] => {
+  if (explicit && explicit.length > 0) return explicit;
+  const words = headline.trim().split(/\s+/).filter(Boolean);
+  const hits = words.filter((w) =>
+    /^(follow|simpan|komen|komentar|coba|bagikan|kirim|save|share|gratis|besok|sekarang|mulai|cek)/i.test(
+      w.replace(/[^a-zA-Z0-9]/g, ""),
+    ),
+  );
+  if (hits.length > 0) return hits;
+  return words.length > 0 ? [words[words.length - 1]] : [];
+};
+
+const OutroScene: React.FC<{
+  episode: EpisodeData;
+  durationFrames: number;
+}> = ({ episode, durationFrames }) => {
+  const frame = useCurrentFrame();
+  const { fps } = useVideoConfig();
+  const cfg = episode.outro || {};
+  const handle = cfg.handle || "@zamallrock";
+  const kicker = (cfg.kicker || "LANJUT EXPLORE").toUpperCase();
+  const headline = cfg.headline || "Simpan & Follow";
+  const highlightWords = resolveOutroHighlights(headline, cfg.highlight_words);
+  const subline = cfg.subline || `Update AI & tech harian bareng ${handle}`;
+  const ctaPills =
+    cfg.cta_pills && cfg.cta_pills.length > 0
+      ? cfg.cta_pills.slice(0, 3)
+      : ["Simpan", "Bagikan", `Follow ${handle}`];
+
+  const glintP = progressBetween(frame, 20, 38, EASE.whipInOut);
+  const glintX = interpolate(glintP, [0, 1], [-120, 220], {
+    extrapolateLeft: "clamp",
+    extrapolateRight: "clamp",
+  });
+  const glintOp = interpolate(glintP, [0, 0.3, 0.7, 1], [0, 0.45, 0.35, 0], {
+    extrapolateLeft: "clamp",
+    extrapolateRight: "clamp",
+  });
+
+  return (
+    <AbsoluteFill>
+      <CameraRig
+        enterStyle="zoom-in"
+        noExit
+        maxBlurPx={0}
+        driftScale={0.024}
+        sceneDurationFrames={durationFrames}
+      >
+        <div
+          style={{
+            width: "100%",
+            height: "100%",
+            boxSizing: "border-box",
+            paddingTop: 215,
+            paddingBottom: 550,
+            paddingLeft: 64,
+            paddingRight: 72,
+            display: "flex",
+            flexDirection: "column",
+            alignItems: "center",
+            justifyContent: "space-between",
+          }}
+        >
+          {/* Top editorial kicker flanked by subtle cyan hairlines */}
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              gap: 18,
+              width: "100%",
+            }}
+          >
+            <div
+              style={{
+                height: 1.5,
+                width: 78,
+                background: `linear-gradient(90deg, transparent, ${PALETTE.cyan}AA)`,
+              }}
+            />
+            <span
+              style={{
+                fontFamily: "'IBM Plex Mono', monospace",
+                fontSize: 21,
+                fontWeight: 600,
+                letterSpacing: "0.24em",
+                color: PALETTE.cyan,
+              }}
+            >
+              {kicker}
+            </span>
+            <div
+              style={{
+                height: 1.5,
+                width: 78,
+                background: `linear-gradient(90deg, ${PALETTE.cyan}AA, transparent)`,
+              }}
+            />
+          </div>
+
+          {/* Center Hero Robot ZR with expanding PulseBeacon rings */}
+          <div
+            style={{
+              position: "relative",
+              width: "100%",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              marginTop: 4,
+              marginBottom: -18,
+            }}
+          >
+            <PulseBeacon color={PALETTE.violetLight} size={440} startFrame={0} />
+            <PulseBeacon color={PALETTE.cyan} size={350} startFrame={24} />
+            {durationFrames >= 90 && (
+              <PulseBeacon color={PALETTE.purpleBright} size={420} startFrame={58} />
+            )}
+            <RobotZRAnimated
+              size={460}
+              variant="smirk"
+              mood={cfg.robot_mood || "happy"}
+              playEntrance
+              softBottomFade
+              rimGlow
+            />
+          </div>
+
+          {/* Brand anchor + headline + subtitle + 3 staggered CTA pills */}
+          <div
+            style={{
+              position: "relative",
+              zIndex: 8,
+              display: "flex",
+              flexDirection: "column",
+              alignItems: "center",
+              gap: 18,
+              width: "100%",
+            }}
+          >
+            <KineticAccentBar
+              color={PALETTE.purpleDeep}
+              secondaryColor={PALETTE.cyan}
+              startFrame={4}
+              width={180}
+              height={4}
+            />
+
+            <KineticWordStream
+              text={headline}
+              highlightWords={highlightWords}
+              accentColor={PALETTE.violetLight}
+              accentGlow="rgba(192, 132, 252, 0.56)"
+              startFrame={5}
+              stepFrames={4}
+              fontSize={68}
+              fontFamily="'Bricolage Grotesque', sans-serif"
+              align="center"
+              color={PALETTE.textMain}
+              lineHeight={1.04}
+            />
+
+            <MaskedLineReveal startFrame={10} durationFrames={18}>
+              <p
+                style={{
+                  margin: 0,
+                  textAlign: "center",
+                  fontFamily: "'Plus Jakarta Sans', sans-serif",
+                  fontSize: 26,
+                  fontWeight: 500,
+                  color: "#CBD5E1",
+                  lineHeight: 1.34,
+                  maxWidth: 780,
+                }}
+              >
+                {subline}
+              </p>
+            </MaskedLineReveal>
+
+            {/* 3 Staggered Animated CTA Pills */}
+            <div
+              style={{
+                display: "flex",
+                flexWrap: "wrap",
+                justifyContent: "center",
+                alignItems: "center",
+                gap: 14,
+                marginTop: 6,
+              }}
+            >
+              {ctaPills.map((label, idx) => {
+                const isPrimary = idx === ctaPills.length - 1;
+                const p = spring({
+                  frame: Math.max(0, frame - (12 + idx * 5)),
+                  fps,
+                  config: SPRING.snappy,
+                });
+                const op = interpolate(p, [0, 1], [0, 1], {
+                  extrapolateLeft: "clamp",
+                  extrapolateRight: "clamp",
+                });
+                const ty = interpolate(p, [0, 1], [20, 0], {
+                  extrapolateLeft: "clamp",
+                  extrapolateRight: "clamp",
+                });
+                const sc = interpolate(p, [0, 1], [0.88, 1], {
+                  extrapolateLeft: "clamp",
+                  extrapolateRight: "clamp",
+                });
+                const IconComp = pickOutroPillIcon(label, idx, isPrimary);
+                const iconColor = isPrimary ? "#FFFFFF" : idx === 0 ? PALETTE.violetLight : PALETTE.cyan;
+
+                return (
+                  <div
+                    key={idx}
+                    style={{
+                      position: "relative",
+                      overflow: "hidden",
+                      display: "inline-flex",
+                      alignItems: "center",
+                      gap: 10,
+                      padding: isPrimary ? "14px 26px" : "13px 22px",
+                      borderRadius: 999,
+                      background: isPrimary
+                        ? `linear-gradient(135deg, ${PALETTE.purpleDeep} 0%, ${PALETTE.purpleBright} 100%)`
+                        : "rgba(23, 24, 36, 0.92)",
+                      border: isPrimary
+                        ? "1.5px solid rgba(216, 180, 254, 0.72)"
+                        : idx === 0
+                          ? "1.5px solid rgba(192, 132, 252, 0.42)"
+                          : "1.5px solid rgba(34, 211, 238, 0.42)",
+                      boxShadow: isPrimary
+                        ? "0 12px 34px rgba(150, 53, 218, 0.52)"
+                        : "0 10px 24px rgba(0, 0, 0, 0.45)",
+                      opacity: op,
+                      transform: `translateY(${ty.toFixed(2)}px) scale(${sc.toFixed(4)})`,
+                    }}
+                  >
+                    <IconComp size={20} color={iconColor} strokeWidth={2.4} />
+                    <span
+                      style={{
+                        fontFamily: "'Plus Jakarta Sans', sans-serif",
+                        fontSize: 22,
+                        fontWeight: 700,
+                        color: PALETTE.textMain,
+                        letterSpacing: "0.01em",
+                      }}
+                    >
+                      {label}
+                    </span>
+                    {isPrimary && (
+                      <div
+                        style={{
+                          position: "absolute",
+                          top: "-35%",
+                          left: `${glintX.toFixed(1)}%`,
+                          width: "34%",
+                          height: "170%",
+                          transform: "rotate(22deg)",
+                          background:
+                            "linear-gradient(90deg, transparent 0%, rgba(255,255,255,0.45) 50%, transparent 100%)",
+                          opacity: glintOp,
+                          pointerEvents: "none",
+                        }}
+                      />
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      </CameraRig>
+
+      <LightSweepOverlay color={PALETTE.violetLight} startFrame={2} durationFrames={20} />
+    </AbsoluteFill>
+  );
+};
+
 export const AutoVideo: React.FC<AutoVideoProps> = ({ episode }) => {
-  const { durationInFrames } = useVideoConfig();
+  const { durationInFrames, fps } = useVideoConfig();
   const scenes = episode.scenes && episode.scenes.length > 0 ? episode.scenes : [];
   const totalWeight = scenes.reduce((acc, s) => acc + (s.weight || 1), 0) || 1;
-  const coverIntroFrames = Math.max(0, Math.min(15, Math.round(episode.cover_intro_frames ?? 8)));
-  const contentFrames = Math.max(45, durationInFrames - coverIntroFrames);
+  const coverIntroFrames = Math.max(0, Math.min(24, Math.round(episode.cover_intro_frames ?? 15)));
+  const outroEnabled = episode.outro?.enabled !== false;
+
+  const hasExplicitOutroStart =
+    outroEnabled &&
+    typeof episode.outro_start_frame === "number" &&
+    episode.outro_start_frame >= coverIntroFrames + 30 &&
+    episode.outro_start_frame < durationInFrames - 20;
+
+  let outroStartFrame: number;
+  let outroFrames: number;
+  let contentFrames: number;
+  let isVoiceSyncedOutro: boolean;
+
+  if (hasExplicitOutroStart) {
+    outroStartFrame = Math.round(episode.outro_start_frame!);
+    outroFrames = durationInFrames - outroStartFrame;
+    contentFrames = Math.max(60, outroStartFrame - coverIntroFrames);
+    isVoiceSyncedOutro =
+      episode.outro_mode === "voice_synced" ||
+      (typeof episode.audio_duration_sec === "number" &&
+        outroStartFrame < coverIntroFrames + Math.round(episode.audio_duration_sec * fps) - 6);
+  } else {
+    outroFrames = outroEnabled
+      ? Math.max(0, Math.min(90, Math.round(episode.outro_frames ?? 75)))
+      : 0;
+    contentFrames = Math.max(60, durationInFrames - coverIntroFrames - outroFrames);
+    outroStartFrame = coverIntroFrames + contentFrames;
+    isVoiceSyncedOutro = false;
+  }
+
+  const voEndFrame =
+    typeof episode.audio_duration_sec === "number"
+      ? Math.min(durationInFrames, coverIntroFrames + Math.ceil(episode.audio_duration_sec * fps))
+      : outroStartFrame;
 
   let cursor = coverIntroFrames;
   const timedScenes = scenes.map((scene, idx) => {
+    const isFirst = idx === 0;
     const isLast = idx === scenes.length - 1;
     const rawDur = Math.max(45, Math.round(((scene.weight || 1) / totalWeight) * contentFrames));
-    const dur = isLast ? Math.max(45, durationInFrames - cursor) : Math.min(rawDur, durationInFrames - cursor);
-    const from = cursor;
-    cursor += dur;
+    const endTarget = isLast ? outroStartFrame : Math.min(outroStartFrame, cursor + rawDur);
+    const overlapHead = isFirst && coverIntroFrames >= 6 ? 4 : 0;
+    const from = Math.max(0, cursor - overlapHead);
+    const dur = Math.max(45, endTarget - from);
+    cursor = endTarget;
     return { scene, from, dur };
   });
 
@@ -873,39 +1295,127 @@ export const AutoVideo: React.FC<AutoVideoProps> = ({ episode }) => {
           ),
         );
 
+  const bgmVolume = (f: number): number => {
+    const fadeTailStart = Math.max(0, durationInFrames - (isVoiceSyncedOutro ? 16 : 18));
+    const tailFade = interpolate(f, [fadeTailStart, durationInFrames], [1, 0], {
+      extrapolateLeft: "clamp",
+      extrapolateRight: "clamp",
+    });
+
+    if (outroFrames > 0 && isVoiceSyncedOutro) {
+      if (f < outroStartFrame - 4) {
+        return (
+          interpolate(f, [0, coverIntroFrames + 15], [0.36, 0.22], {
+            extrapolateLeft: "clamp",
+            extrapolateRight: "clamp",
+          }) * tailFade
+        );
+      }
+      if (f < voEndFrame - 2) {
+        return (
+          interpolate(f, [outroStartFrame - 4, outroStartFrame + 10], [0.22, 0.26], {
+            extrapolateLeft: "clamp",
+            extrapolateRight: "clamp",
+          }) * tailFade
+        );
+      }
+      const swellEnd = Math.max(voEndFrame, Math.min(durationInFrames - 10, voEndFrame + 8));
+      return (
+        interpolate(f, [voEndFrame - 2, swellEnd], [0.26, 0.40], {
+          extrapolateLeft: "clamp",
+          extrapolateRight: "clamp",
+        }) * tailFade
+      );
+    }
+
+    if (outroFrames > 0 && f >= outroStartFrame - 4) {
+      const swell = interpolate(f, [outroStartFrame - 4, outroStartFrame + 10], [0.22, 0.40], {
+        extrapolateLeft: "clamp",
+        extrapolateRight: "clamp",
+      });
+      return swell * tailFade;
+    }
+
+    const hookEnvelope = interpolate(f, [0, coverIntroFrames + 15], [0.36, 0.22], {
+      extrapolateLeft: "clamp",
+      extrapolateRight: "clamp",
+    });
+    return hookEnvelope * tailFade;
+  };
+
   return (
     <AbsoluteFill
       style={{
-        background: `linear-gradient(175deg, ${PALETTE.bgDeep} 0%, ${PALETTE.bgStage} 48%, #07080D 100%)`,
+        background: `linear-gradient(175deg, ${PALETTE.bgDeep} 0%, ${PALETTE.bgStage} 48%, #06070C 100%)`,
       }}
     >
       <FontStyles />
 
-      {/* Clean single atmospheric key glow (replaces old noisy multi-layer backdrop) */}
+      {/* Rich dual volumetric ZR obsidian-violet-cyan key lighting */}
       <AbsoluteFill
         style={{
           background:
-            "radial-gradient(ellipse 72% 48% at 50% 42%, rgba(150, 53, 218, 0.20) 0%, rgba(105, 10, 174, 0.09) 46%, transparent 78%)",
+            "radial-gradient(ellipse 74% 48% at 50% 40%, rgba(150, 53, 218, 0.22) 0%, rgba(105, 10, 174, 0.10) 46%, transparent 78%)",
+          pointerEvents: "none",
+        }}
+      />
+      <AbsoluteFill
+        style={{
+          background:
+            "radial-gradient(ellipse 56% 36% at 84% 76%, rgba(34, 211, 238, 0.08) 0%, transparent 72%)",
+          pointerEvents: "none",
+        }}
+      />
+      {/* Subtle architectural dot-grid for HD depth without clutter */}
+      <AbsoluteFill
+        style={{
+          backgroundImage:
+            "radial-gradient(rgba(148, 163, 184, 0.12) 1.2px, transparent 1.2px)",
+          backgroundSize: "44px 44px",
+          opacity: 0.55,
+          maskImage:
+            "radial-gradient(ellipse 78% 66% at 50% 46%, black 22%, transparent 94%)",
+          WebkitMaskImage:
+            "radial-gradient(ellipse 78% 66% at 50% 46%, black 22%, transparent 94%)",
+          pointerEvents: "none",
+        }}
+      />
+      {/* Ultra-fine anti-banding luminance texture (prevents H.264 yuv420p dark violet banding) */}
+      <AbsoluteFill
+        style={{
+          backgroundImage:
+            "repeating-linear-gradient(0deg, rgba(255,255,255,0.012) 0px, rgba(255,255,255,0.012) 1px, transparent 1px, transparent 3px)",
           pointerEvents: "none",
         }}
       />
 
       {episode.has_voiceover !== false && (
         <>
-          <Audio src={staticFile("audio/bgm.mp3")} volume={0.14} loop />
+          <Audio src={staticFile("audio/bgm.mp3")} volume={bgmVolume} loop />
+          <Sequence from={0} durationInFrames={30}>
+            <Audio src={staticFile("sfx/hook-impact.mp3")} volume={0.65} />
+          </Sequence>
           <Sequence from={coverIntroFrames}>
             <Audio
               src={staticFile(episode.voiceover_file || "audio/vo_motion.mp3")}
               volume={1.0}
             />
           </Sequence>
+          {outroFrames > 0 && (
+            <Sequence from={outroStartFrame} durationInFrames={Math.min(60, outroFrames)}>
+              <Audio
+                src={staticFile("sfx/outro-stinger.mp3")}
+                volume={isVoiceSyncedOutro ? 0.34 : 0.62}
+              />
+            </Sequence>
+          )}
         </>
       )}
 
       {coverIntroFrames > 0 && (
         <AbsoluteFill style={{ zIndex: 60 }}>
           <Sequence from={0} durationInFrames={coverIntroFrames}>
-            <AutoThumbnail episode={episode} />
+            <AutoThumbnail episode={episode} animated durationFrames={coverIntroFrames} />
           </Sequence>
         </AbsoluteFill>
       )}
@@ -920,9 +1430,16 @@ export const AutoVideo: React.FC<AutoVideoProps> = ({ episode }) => {
               hookBadge={episode.hook_badge || "AI TECH UPDATE"}
               durationFrames={dur}
               enableAudio={episode.has_voiceover !== false}
+              hasOutro={outroFrames > 0}
             />
           </Sequence>
         ))}
+
+        {outroFrames > 0 && (
+          <Sequence from={outroStartFrame} durationInFrames={outroFrames}>
+            <OutroScene episode={episode} durationFrames={outroFrames} />
+          </Sequence>
+        )}
       </AbsoluteFill>
 
       {/* @zamallrock Signature Word-Highlight Caption Pill (9:16 Safe-Zone bottom: 396px) */}
@@ -934,9 +1451,10 @@ export const AutoVideo: React.FC<AutoVideoProps> = ({ episode }) => {
         paddingRightPx={104}
         maxWidthPx={920}
         fontSizePx={34}
+        hideAfterFrame={outroFrames > 0 && !isVoiceSyncedOutro ? outroStartFrame : undefined}
       />
 
-      {/* @zamallrock Glass Pill Watermark (9:16 Safe-Zone bottom: 330px) */}
+      {/* @zamallrock Glass Pill Watermark (9:16 Safe-Zone bottom: 330px; persistent across OutroScene) */}
       <div
         style={{
           position: "absolute",
@@ -947,11 +1465,12 @@ export const AutoVideo: React.FC<AutoVideoProps> = ({ episode }) => {
           justifyContent: "center",
           pointerEvents: "none",
           zIndex: 40,
+          opacity: 0.96,
         }}
       >
         <Img
           src={staticFile("credit/badge-zamallrock-glass.png")}
-          style={{ width: 210, opacity: 0.96 }}
+          style={{ width: 210 }}
         />
       </div>
     </AbsoluteFill>

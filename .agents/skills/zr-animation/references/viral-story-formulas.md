@@ -8,7 +8,7 @@ High views come from **clarity + emotional tension + zero filler**. Every spoken
 2. **Relatable Anchor (`~3–7s`):** Ground the viewer in a human moment or concrete everyday object (`character-acting` or `collage-25d`).
 3. **The Mechanism ("Wait, why?") (`~7–18s`):** Pull back the curtain (`sketch-notebook` diagram or `editorial-motion` data). Show cause -> effect visually, not as bullet points.
 4. **Escalation / Twist (`~18–35s`):** Raise the stakes or flip the assumption (`spatial-3d` scale or `collage-25d` shock).
-5. **Clean Payoff & Callback (`final 3–6s`):** Close the loop with an unmistakable visual resolution and sharp final beat. Cut cleanly—no dragged-out "thanks for watching" outro.
+5. **Clean Payoff & Topic-Specific Voice-Synced CTA (`final 3–5s` + `0.85s` tail):** Close the loop with an unmistakable visual resolution, 1 natural 7-11 word spoken CTA tailored to today's topic, and the animated `drawOutroOverlay()` card (`is_outro: true`, `outro: { cta_style, kicker, headline, cta_pills }`) rotating across `"save_follow"`, `"comment_trigger"`, `"share_friend"`, and `"next_episode"`. Never use a slow filler *"thanks for watching"* slide.
 
 ## 2. Understandability Rules
 
