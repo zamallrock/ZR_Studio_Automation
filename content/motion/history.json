@@ -1,31 +1,3 @@
 {
-  "episodes": [
-    {
-      "date": "2026-12-17",
-      "timestamp_wib": "2026-12-17T18:47:23.984821+07:00",
-      "mode": "motion",
-      "topic": "Google Wajibkan AI Agent Pakai Server MCP Mulai 2027",
-      "duration_sec": 48.32,
-      "publish": {
-        "facebook": {
-          "ok": true,
-          "skipped": true,
-          "detail": "Dilewati (credential Facebook belum diisi)"
-        },
-        "tiktok": {
-          "ok": true,
-          "skipped": true,
-          "detail": "Dilewati (credential TikTok belum diisi)"
-        },
-        "instagram": {
-          "ok": true,
-          "detail": "https://www.instagram.com/reel/DhDGsPVzrUv/"
-        },
-        "youtube": {
-          "ok": true,
-          "detail": "https://youtube.com/shorts/MBrshMTn_dg (+ thumbnail)"
-        }
-      }
-    }
-  ]
+  "episodes": []
 }
