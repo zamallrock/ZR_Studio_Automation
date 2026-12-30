@@ -302,6 +302,41 @@ class PublishAllTests(unittest.TestCase):
             leftovers = [p.name for p in Path(td).iterdir() if ".tmp." in p.name]
             self.assertEqual(leftovers, [])
 
+    def test_append_history_persists_cta_style(self):
+        with tempfile.TemporaryDirectory() as td:
+            hpath = Path(td) / "history.json"
+            publish_all.append_history(
+                hpath,
+                "motion",
+                {"date": "2026-12-30", "topic": "Rotasi CTA", "outro": {"cta_style": "comment_trigger"}},
+                {"duration_sec": 35.0},
+                {"youtube": {"ok": True, "detail": "url1"}},
+            )
+            data = json.loads(hpath.read_text(encoding="utf-8"))
+            self.assertEqual(data["episodes"][0]["cta_style"], "comment_trigger")
+
+            publish_all.append_history(
+                hpath,
+                "animation",
+                {"date": "2026-12-30", "topic": "Rotasi Animasi", "cta_style": "share_friend"},
+                {"duration_sec": 30.0},
+                {"youtube": {"ok": True, "detail": "url2"}},
+            )
+            data = json.loads(hpath.read_text(encoding="utf-8"))
+            self.assertEqual(data["episodes"][1]["cta_style"], "share_friend")
+
+            # Merging an existing episode updates cta_style cleanly
+            publish_all.append_history(
+                hpath,
+                "motion",
+                {"date": "2026-12-30", "topic": "Rotasi CTA", "outro": {"cta_style": "next_episode"}},
+                {"duration_sec": 35.5},
+                {"instagram": {"ok": True, "detail": "url3"}},
+            )
+            data = json.loads(hpath.read_text(encoding="utf-8"))
+            self.assertEqual(len(data["episodes"]), 2)
+            self.assertEqual(data["episodes"][0]["cta_style"], "next_episode")
+
     def test_youtube_metadata_limit(self):
         long_title = "Judul sangat panjang sekali tentang AI Agent dan automasi workflow cloud modern harian yang keren banget #Shorts #AI #Tech #Automation #Extra"
         title, desc, tags = publish_all.build_youtube_metadata(
@@ -587,6 +622,79 @@ class MakeVoiceoverTests(unittest.TestCase):
         self.assertNotIn("frame < lines[0].startFrame\n        ? lines[0]\n        : lines[lines.length - 1]", sc_src)
         self.assertIn("isTrailingHold", sc_src)
 
+    def test_detect_voice_synced_outro_variants_and_fallbacks(self):
+        base = [
+            ("Capek", 0.0, 0.4),
+            ("nulis", 0.4, 0.8),
+            ("prompt", 0.8, 1.3),
+            ("panjang", 1.3, 1.8),
+            ("setiap", 1.8, 2.3),
+            ("hari?", 2.3, 2.8),
+            ("Skill", 3.2, 3.6),
+            ("bikin", 3.6, 4.0),
+            ("workflow", 4.0, 4.6),
+            ("AI", 4.6, 5.0),
+            ("jauh", 5.0, 5.5),
+            ("lebih", 5.5, 6.0),
+            ("rapi.", 6.0, 6.8),
+        ]
+        for cta_line in (
+            [("Simpan", 7.3, 7.8), ("dulu", 7.8, 8.2), ("dan", 8.2, 8.5), ("follow", 8.5, 9.0), ("@zamallrock!", 9.0, 9.8)],
+            [("Menurut", 7.3, 7.8), ("kamu", 7.8, 8.2), ("cocok", 8.2, 8.7), ("nggak?", 8.7, 9.2), ("Komen!", 9.3, 9.8)],
+            [("Bagikan", 7.3, 7.8), ("ke", 7.8, 8.1), ("teman", 8.1, 8.6), ("developer", 8.6, 9.3), ("kamu.", 9.3, 9.8)],
+            [("Follow", 7.3, 7.8), ("buat", 7.8, 8.2), ("trik", 8.2, 8.6), ("berikutnya.", 8.6, 9.8)],
+        ):
+            timings = base + cta_line
+            plan = build_voiceover.detect_voice_synced_outro(timings, 10.0, {"enabled": True})
+            self.assertEqual(plan["mode"], "voice_synced")
+            self.assertAlmostEqual(plan["cta_start_sec"], 7.3, places=2)
+            self.assertAlmostEqual(plan["tail_sec"], 0.85, places=2)
+
+        # Short 2-sentence CTA merge ("Pakai ini? Simpan sekarang.")
+        short_merge = base + [
+            ("Mau", 7.2, 7.6),
+            ("coba?", 7.6, 8.1),
+            ("Simpan", 8.6, 9.1),
+            ("sekarang!", 9.1, 9.8),
+        ]
+        merged_plan = build_voiceover.detect_voice_synced_outro(short_merge, 10.0, {"enabled": True})
+        self.assertEqual(merged_plan["mode"], "voice_synced")
+        self.assertAlmostEqual(merged_plan["cta_start_sec"], 7.2, places=2)
+
+        # Non-CTA closing sentence falls back to trailing outro in auto mode
+        non_cta = base + [
+            ("Semua", 7.3, 7.8),
+            ("proses", 7.8, 8.4),
+            ("berjalan", 8.4, 9.0),
+            ("otomatis.", 9.0, 9.8),
+        ]
+        self.assertEqual(build_voiceover.detect_voice_synced_outro(non_cta, 10.0, {"enabled": True})["mode"], "trailing")
+
+        # Explicit voice_synced=True accepts short non-keyword closing sentence
+        self.assertEqual(
+            build_voiceover.detect_voice_synced_outro(non_cta, 10.0, {"enabled": True, "voice_synced": True})["mode"],
+            "voice_synced",
+        )
+
+        # Explicit voice_synced=False forces trailing; enabled=False disables
+        self.assertEqual(
+            build_voiceover.detect_voice_synced_outro(base + [("Simpan", 7.3, 7.8), ("sekarang!", 7.8, 9.8)], 10.0, {"enabled": True, "voice_synced": False})["mode"],
+            "trailing",
+        )
+        self.assertEqual(
+            build_voiceover.detect_voice_synced_outro(base, 10.0, {"enabled": False})["mode"],
+            "disabled",
+        )
+
+        # Short CTA tail_sec clamped cleanly to >= 0.5
+        clamped = build_voiceover.detect_voice_synced_outro(
+            base + [("Simpan", 7.5, 8.0), ("sekarang!", 8.0, 9.5)],
+            10.0,
+            {"enabled": True, "tail_sec": 0.1},
+        )
+        self.assertEqual(clamped["mode"], "voice_synced")
+        self.assertEqual(clamped["tail_sec"], 0.5)
+
 
 class PortabilityTests(unittest.TestCase):
     def test_no_hardcoded_old_android_package_path(self):
@@ -848,6 +956,147 @@ class MediaIntegrationTests(unittest.TestCase):
         self.assertIn("hook-impact.mp3", av_src)
         self.assertIn("outro-stinger.mp3", av_src)
         self.assertIn("OutroScene", av_src)
+        self.assertIn("outro_start_frame", av_src)
+        self.assertIn("isVoiceSyncedOutro", av_src)
+        self.assertIn("pickOutroPillIcon", av_src)
+        self.assertIn("resolveOutroHighlights", av_src)
+
+    def test_build_voiceover_motion_voice_synced_outro_integration(self):
+        with tempfile.TemporaryDirectory() as td:
+            td_p = Path(td)
+            wav_ok = td_p / "ok.wav"
+            subprocess.run(
+                [
+                    "ffmpeg", "-y", "-loglevel", "error",
+                    "-f", "lavfi", "-i", "sine=frequency=440:duration=16.0",
+                    "-ar", "48000", "-ac", "1", "-c:a", "pcm_s16le", str(wav_ok),
+                ],
+                check=True,
+            )
+
+            # Multi-sentence script with natural CTA triggers voice_synced outro
+            ep_vs = td_p / "motion_vs.json"
+            ep_vs.write_text(
+                json.dumps({
+                    "voiceover_script": (
+                        "Capek nulis prompt panjang terus? "
+                        "Agent Skills menyimpan aturan kerja modular dalam satu folder rapi. "
+                        "AI Agent cukup membaca skill yang relevan saja. "
+                        "Simpan dulu biar nggak lupa, dan follow buat trik AI berikutnya!"
+                    ),
+                    "outro": {"enabled": True, "voice_synced": True, "tail_sec": 0.85},
+                }),
+                encoding="utf-8",
+            )
+            env = dict(os.environ)
+            env["VO_ALIGN_OFFLINE"] = "1"
+            res_vs = subprocess.run(
+                [
+                    sys.executable, str(ROOT / "tools" / "build_voiceover.py"),
+                    "--mode", "motion", "--episode", str(ep_vs),
+                    "--output", str(wav_ok), "--align-only",
+                ],
+                env=env,
+                capture_output=True, text=True, check=True,
+            )
+            data_vs = json.loads(res_vs.stdout)
+            self.assertEqual(data_vs["outro_mode"], "voice_synced")
+            self.assertIsInstance(data_vs["outro_start_frame"], int)
+            self.assertGreaterEqual(data_vs["outro_frames"], 54)
+            self.assertLessEqual(data_vs["total_frames"], 1755)
+            self.assertLess(data_vs["outro_start_frame"], data_vs["cover_intro_frames"] + 16 * 30)
+
+            # Single non-CTA sentence falls back to trailing outro (75 frames)
+            ep_tr = td_p / "motion_tr.json"
+            ep_tr.write_text(
+                json.dumps({"voiceover_script": "Satu kalimat tanpa ajakan sama sekali."}),
+                encoding="utf-8",
+            )
+            res_tr = subprocess.run(
+                [
+                    sys.executable, str(ROOT / "tools" / "build_voiceover.py"),
+                    "--mode", "motion", "--episode", str(ep_tr),
+                    "--output", str(wav_ok), "--align-only",
+                ],
+                env=env,
+                capture_output=True, text=True, check=True,
+            )
+            data_tr = json.loads(res_tr.stdout)
+            self.assertEqual(data_tr["outro_mode"], "trailing")
+            self.assertEqual(data_tr["outro_frames"], 75)
+
+    def test_animation_plan_sfx_studio_and_outro_overlay_wiring(self):
+        plan_path = ROOT / ".agents" / "skills" / "zr-animation" / "scripts" / "plan_and_audit.py"
+        spec_pl = importlib.util.spec_from_file_location("zr_plan_audit", plan_path)
+        assert spec_pl and spec_pl.loader
+        plan_mod = importlib.util.module_from_spec(spec_pl)
+        spec_pl.loader.exec_module(plan_mod)
+
+        beats_cfg = {
+            "fps": 30,
+            "aspect_ratio": "9:16",
+            "outro_tail_sec": 0.85,
+            "beats": [
+                {"id": "B1", "style": "character-acting", "comprehension_goal": "g", "visual_metaphor": "m", "narration": "Halo."},
+                {
+                    "id": "B2",
+                    "style": "editorial-motion",
+                    "comprehension_goal": "g2",
+                    "visual_metaphor": "m2",
+                    "narration": "Simpan dan komen!",
+                    "is_outro": True,
+                    "outro": {"cta_style": "comment_trigger", "kicker": "CEK", "headline": "Komen Yuk"},
+                },
+            ],
+        }
+        words = [
+            {"word": "Halo.", "start": 0.0, "end": 1.0, "beat_id": "B1"},
+            {"word": "Simpan", "start": 12.0, "end": 12.5, "beat_id": "B2"},
+            {"word": "dan", "start": 12.6, "end": 12.9, "beat_id": "B2"},
+            {"word": "komen!", "start": 13.0, "end": 15.8, "beat_id": "B2"},
+        ]
+        tl = plan_mod.build_timeline(beats_cfg, words, 16.0)
+        self.assertAlmostEqual(tl["voice_duration_sec"], 16.0, places=2)
+        self.assertAlmostEqual(tl["outro_tail_sec"], 0.85, places=2)
+        self.assertAlmostEqual(tl["duration_sec"], 16.85, places=2)
+        kinds = [ev["kind"] for ev in tl["sfx_events"]]
+        self.assertIn("hook_impact", kinds)
+        self.assertIn("outro_stinger", kinds)
+
+        # Verify styles.js exports drawOutroOverlay and studio.html invokes it
+        styles_src = (ROOT / ".agents" / "skills" / "zr-animation" / "engine" / "core" / "styles.js").read_text(encoding="utf-8")
+        self.assertIn("export function drawOutroOverlay", styles_src)
+        self.assertNotIn("EASING.easeOutCubic", styles_src)
+        studio_src = (ROOT / ".agents" / "skills" / "zr-animation" / "engine" / "studio.html").read_text(encoding="utf-8")
+        self.assertIn("drawOutroOverlay", studio_src)
+
+        # Verify sfx_studio.py uses studio MP3s and pads master_audio.wav to timeline duration_sec
+        with tempfile.TemporaryDirectory() as td:
+            proj = Path(td)
+            (proj / "timeline.json").write_text(json.dumps(tl, indent=2), encoding="utf-8")
+            (proj / "words.json").write_text(json.dumps(words, indent=2), encoding="utf-8")
+            subprocess.run(
+                [
+                    "ffmpeg", "-y", "-loglevel", "error",
+                    "-f", "lavfi", "-i", "sine=frequency=280:duration=16.0",
+                    "-ar", "48000", "-ac", "1", "-c:a", "pcm_s16le",
+                    str(proj / "voice.wav"),
+                ],
+                check=True,
+            )
+            sfx_script = ROOT / ".agents" / "skills" / "zr-animation" / "scripts" / "sfx_studio.py"
+            subprocess.run(
+                [sys.executable, str(sfx_script), str(proj), "--no-yt"],
+                check=True,
+                capture_output=True,
+                text=True,
+            )
+            sfx_rep = json.loads((proj / "out" / "sfx_report.json").read_text(encoding="utf-8"))
+            sources = {ev["kind"]: ev["source"] for ev in sfx_rep["events"]}
+            self.assertEqual(sources.get("hook_impact"), "studio:hook-impact.mp3")
+            self.assertEqual(sources.get("outro_stinger"), "studio:outro-stinger.mp3")
+            master_dur = build_voiceover.get_audio_duration(proj / "master_audio.wav")
+            self.assertAlmostEqual(master_dur, 16.85, delta=0.15)
 
 
 if __name__ == "__main__":

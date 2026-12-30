@@ -33,7 +33,8 @@ Self-contained multi-style 2D animation studio skill for `content/animation/` in
 2. **Narrative, Facts & Multi-Style Arc:**
    - Read `content/animation/history.json` first so today's topic never repeats.
    - Casual warm Indonesian storyteller tone ("kamu", "coba lihat", "padahal", "biar nggak", "simpan dulu"), 80 to 120 words, target duration `28-42s` (strictly `15-57.5s`).
-   - Hook beat `B1` must be `<= 3.0s` and open an immediate visual curiosity gap.
+   - Hook beat `B1` must be `<= 3.0s` and open an immediate visual curiosity gap. `plan_and_audit.py` + `sfx_studio.py` automatically inject studio `hook-impact.mp3` at `t=0` and `outro-stinger.mp3` on the final outro beat.
+   - **Voice-Synced Topic Outro & 4-Style CTA Rotation:** Set `"outro_tail_sec": 0.85` in `beats.json`. Mark the closing beat with `"is_outro": true` and `"outro": { "cta_style": "...", "kicker": "...", "headline": "...", "cta_pills": [...] }`, rotating `cta_style` across `"save_follow"`, `"comment_trigger"`, `"share_friend"`, and `"next_episode"` (never repeat the previous entry in `content/animation/history.json`). Tailor both the spoken 7-11 word CTA line and card copy to today's topic; `studio.html` renders `drawOutroOverlay()` cleanly above captions & watermark. Record `cta_style` in `animation_episode.json`.
    - Mix at least **3 distinct styles** per video from `character-acting`, `editorial-motion`, `sketch-notebook`, `collage-25d`, and `spatial-3d`. Avoid repeating the same style on consecutive beats unless changing shot scale with `allow_same_style_reason`.
 3. **Character Acting 2D (`engine/core/rig2d.js`, `engine/core/props.js`):**
    - Keep feet grounded on the floor plane (`stage.horizonY + offset`) via 2-bone IK; wind up before peaks (`anticipateAndGo()`), peak with squash/lean, then settle with secondary sway.

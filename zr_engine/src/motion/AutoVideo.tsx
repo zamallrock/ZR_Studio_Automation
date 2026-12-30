@@ -10,7 +10,16 @@ import {
   useCurrentFrame,
   useVideoConfig,
 } from "remotion";
-import { Bookmark, Check, ChevronRight, Share2, Sparkles, Terminal, Zap } from "lucide-react";
+import {
+  Bookmark,
+  Check,
+  ChevronRight,
+  MessageCircle,
+  Share2,
+  Sparkles,
+  Terminal,
+  Zap,
+} from "lucide-react";
 import { AutoThumbnail } from "./AutoThumbnail";
 import { CameraRig, CameraTransitionStyle } from "./CameraRig";
 import {
@@ -917,6 +926,35 @@ const SceneBeat: React.FC<{
   );
 };
 
+const pickOutroPillIcon = (label: string, idx: number, isPrimary: boolean) => {
+  const low = (label || "").toLowerCase();
+  if (/komen|komentar|tanya|diskusi|tulis|cerita|pendapat|pilih/i.test(low)) {
+    return MessageCircle;
+  }
+  if (/simpan|save|bookmark|catat/i.test(low)) {
+    return Bookmark;
+  }
+  if (/bagikan|share|kirim|tag/i.test(low)) {
+    return Share2;
+  }
+  if (/coba|pakai|tes|cek|mulai|praktek|setup/i.test(low)) {
+    return Zap;
+  }
+  return isPrimary ? Sparkles : idx === 0 ? Bookmark : Share2;
+};
+
+const resolveOutroHighlights = (headline: string, explicit?: string[]): string[] => {
+  if (explicit && explicit.length > 0) return explicit;
+  const words = headline.trim().split(/\s+/).filter(Boolean);
+  const hits = words.filter((w) =>
+    /^(follow|simpan|komen|komentar|coba|bagikan|kirim|save|share|gratis|besok|sekarang|mulai|cek)/i.test(
+      w.replace(/[^a-zA-Z0-9]/g, ""),
+    ),
+  );
+  if (hits.length > 0) return hits;
+  return words.length > 0 ? [words[words.length - 1]] : [];
+};
+
 const OutroScene: React.FC<{
   episode: EpisodeData;
   durationFrames: number;
@@ -927,17 +965,13 @@ const OutroScene: React.FC<{
   const handle = cfg.handle || "@zamallrock";
   const kicker = (cfg.kicker || "LANJUT EXPLORE").toUpperCase();
   const headline = cfg.headline || "Simpan & Follow";
+  const highlightWords = resolveOutroHighlights(headline, cfg.highlight_words);
   const subline = cfg.subline || `Update AI & tech harian bareng ${handle}`;
   const ctaPills =
     cfg.cta_pills && cfg.cta_pills.length > 0
       ? cfg.cta_pills.slice(0, 3)
       : ["Simpan", "Bagikan", `Follow ${handle}`];
 
-  const badgeP = spring({
-    frame: Math.max(0, frame - 18),
-    fps,
-    config: SPRING.silk,
-  });
   const glintP = progressBetween(frame, 20, 38, EASE.whipInOut);
   const glintX = interpolate(glintP, [0, 1], [-120, 220], {
     extrapolateLeft: "clamp",
@@ -962,8 +996,8 @@ const OutroScene: React.FC<{
             width: "100%",
             height: "100%",
             boxSizing: "border-box",
-            paddingTop: 230,
-            paddingBottom: 335,
+            paddingTop: 215,
+            paddingBottom: 550,
             paddingLeft: 64,
             paddingRight: 72,
             display: "flex",
@@ -1017,16 +1051,19 @@ const OutroScene: React.FC<{
               display: "flex",
               alignItems: "center",
               justifyContent: "center",
-              marginTop: 6,
-              marginBottom: -22,
+              marginTop: 4,
+              marginBottom: -18,
             }}
           >
-            <PulseBeacon color={PALETTE.violetLight} size={460} startFrame={0} />
-            <PulseBeacon color={PALETTE.cyan} size={360} startFrame={24} />
+            <PulseBeacon color={PALETTE.violetLight} size={440} startFrame={0} />
+            <PulseBeacon color={PALETTE.cyan} size={350} startFrame={24} />
+            {durationFrames >= 90 && (
+              <PulseBeacon color={PALETTE.purpleBright} size={420} startFrame={58} />
+            )}
             <RobotZRAnimated
-              size={530}
+              size={460}
               variant="smirk"
-              mood="happy"
+              mood={cfg.robot_mood || "happy"}
               playEntrance
               softBottomFade
               rimGlow
@@ -1041,7 +1078,7 @@ const OutroScene: React.FC<{
               display: "flex",
               flexDirection: "column",
               alignItems: "center",
-              gap: 20,
+              gap: 18,
               width: "100%",
             }}
           >
@@ -1055,12 +1092,12 @@ const OutroScene: React.FC<{
 
             <KineticWordStream
               text={headline}
-              highlightWords={["Follow", "Simpan"]}
+              highlightWords={highlightWords}
               accentColor={PALETTE.violetLight}
               accentGlow="rgba(192, 132, 252, 0.56)"
               startFrame={5}
               stepFrames={4}
-              fontSize={72}
+              fontSize={68}
               fontFamily="'Bricolage Grotesque', sans-serif"
               align="center"
               color={PALETTE.textMain}
@@ -1073,10 +1110,10 @@ const OutroScene: React.FC<{
                   margin: 0,
                   textAlign: "center",
                   fontFamily: "'Plus Jakarta Sans', sans-serif",
-                  fontSize: 27,
+                  fontSize: 26,
                   fontWeight: 500,
                   color: "#CBD5E1",
-                  lineHeight: 1.35,
+                  lineHeight: 1.34,
                   maxWidth: 780,
                 }}
               >
@@ -1092,7 +1129,7 @@ const OutroScene: React.FC<{
                 justifyContent: "center",
                 alignItems: "center",
                 gap: 14,
-                marginTop: 8,
+                marginTop: 6,
               }}
             >
               {ctaPills.map((label, idx) => {
@@ -1114,7 +1151,7 @@ const OutroScene: React.FC<{
                   extrapolateLeft: "clamp",
                   extrapolateRight: "clamp",
                 });
-                const IconComp = idx === 0 ? Bookmark : idx === 1 ? Share2 : Sparkles;
+                const IconComp = pickOutroPillIcon(label, idx, isPrimary);
                 const iconColor = isPrimary ? "#FFFFFF" : idx === 0 ? PALETTE.violetLight : PALETTE.cyan;
 
                 return (
@@ -1126,7 +1163,7 @@ const OutroScene: React.FC<{
                       display: "inline-flex",
                       alignItems: "center",
                       gap: 10,
-                      padding: isPrimary ? "15px 28px" : "14px 24px",
+                      padding: isPrimary ? "14px 26px" : "13px 22px",
                       borderRadius: 999,
                       background: isPrimary
                         ? `linear-gradient(135deg, ${PALETTE.purpleDeep} 0%, ${PALETTE.purpleBright} 100%)`
@@ -1143,7 +1180,7 @@ const OutroScene: React.FC<{
                       transform: `translateY(${ty.toFixed(2)}px) scale(${sc.toFixed(4)})`,
                     }}
                   >
-                    <IconComp size={21} color={iconColor} strokeWidth={2.4} />
+                    <IconComp size={20} color={iconColor} strokeWidth={2.4} />
                     <span
                       style={{
                         fontFamily: "'Plus Jakarta Sans', sans-serif",
@@ -1176,26 +1213,6 @@ const OutroScene: React.FC<{
               })}
             </div>
           </div>
-
-          {/* Bottom Signature @zamallrock Glass Badge */}
-          <div
-            style={{
-              display: "flex",
-              justifyContent: "center",
-              alignItems: "center",
-              paddingTop: 10,
-              opacity: interpolate(badgeP, [0, 1], [0, 0.98], {
-                extrapolateLeft: "clamp",
-                extrapolateRight: "clamp",
-              }),
-              transform: `translateY(${interpolate(badgeP, [0, 1], [12, 0]).toFixed(2)}px)`,
-            }}
-          >
-            <Img
-              src={staticFile("credit/badge-zamallrock-glass.png")}
-              style={{ width: 214, opacity: 0.96 }}
-            />
-          </div>
         </div>
       </CameraRig>
 
@@ -1205,17 +1222,44 @@ const OutroScene: React.FC<{
 };
 
 export const AutoVideo: React.FC<AutoVideoProps> = ({ episode }) => {
-  const frame = useCurrentFrame();
-  const { durationInFrames } = useVideoConfig();
+  const { durationInFrames, fps } = useVideoConfig();
   const scenes = episode.scenes && episode.scenes.length > 0 ? episode.scenes : [];
   const totalWeight = scenes.reduce((acc, s) => acc + (s.weight || 1), 0) || 1;
   const coverIntroFrames = Math.max(0, Math.min(24, Math.round(episode.cover_intro_frames ?? 15)));
   const outroEnabled = episode.outro?.enabled !== false;
-  const outroFrames = outroEnabled
-    ? Math.max(0, Math.min(90, Math.round(episode.outro_frames ?? 75)))
-    : 0;
-  const contentFrames = Math.max(60, durationInFrames - coverIntroFrames - outroFrames);
-  const outroStartFrame = coverIntroFrames + contentFrames;
+
+  const hasExplicitOutroStart =
+    outroEnabled &&
+    typeof episode.outro_start_frame === "number" &&
+    episode.outro_start_frame >= coverIntroFrames + 30 &&
+    episode.outro_start_frame < durationInFrames - 20;
+
+  let outroStartFrame: number;
+  let outroFrames: number;
+  let contentFrames: number;
+  let isVoiceSyncedOutro: boolean;
+
+  if (hasExplicitOutroStart) {
+    outroStartFrame = Math.round(episode.outro_start_frame!);
+    outroFrames = durationInFrames - outroStartFrame;
+    contentFrames = Math.max(60, outroStartFrame - coverIntroFrames);
+    isVoiceSyncedOutro =
+      episode.outro_mode === "voice_synced" ||
+      (typeof episode.audio_duration_sec === "number" &&
+        outroStartFrame < coverIntroFrames + Math.round(episode.audio_duration_sec * fps) - 6);
+  } else {
+    outroFrames = outroEnabled
+      ? Math.max(0, Math.min(90, Math.round(episode.outro_frames ?? 75)))
+      : 0;
+    contentFrames = Math.max(60, durationInFrames - coverIntroFrames - outroFrames);
+    outroStartFrame = coverIntroFrames + contentFrames;
+    isVoiceSyncedOutro = false;
+  }
+
+  const voEndFrame =
+    typeof episode.audio_duration_sec === "number"
+      ? Math.min(durationInFrames, coverIntroFrames + Math.ceil(episode.audio_duration_sec * fps))
+      : outroStartFrame;
 
   let cursor = coverIntroFrames;
   const timedScenes = scenes.map((scene, idx) => {
@@ -1251,32 +1295,48 @@ export const AutoVideo: React.FC<AutoVideoProps> = ({ episode }) => {
           ),
         );
 
-  const persistentWatermarkOpacity =
-    outroFrames > 0
-      ? interpolate(frame, [outroStartFrame - 6, outroStartFrame], [0.96, 0], {
+  const bgmVolume = (f: number): number => {
+    const fadeTailStart = Math.max(0, durationInFrames - (isVoiceSyncedOutro ? 16 : 18));
+    const tailFade = interpolate(f, [fadeTailStart, durationInFrames], [1, 0], {
+      extrapolateLeft: "clamp",
+      extrapolateRight: "clamp",
+    });
+
+    if (outroFrames > 0 && isVoiceSyncedOutro) {
+      if (f < outroStartFrame - 4) {
+        return (
+          interpolate(f, [0, coverIntroFrames + 15], [0.36, 0.22], {
+            extrapolateLeft: "clamp",
+            extrapolateRight: "clamp",
+          }) * tailFade
+        );
+      }
+      if (f < voEndFrame - 2) {
+        return (
+          interpolate(f, [outroStartFrame - 4, outroStartFrame + 10], [0.22, 0.26], {
+            extrapolateLeft: "clamp",
+            extrapolateRight: "clamp",
+          }) * tailFade
+        );
+      }
+      const swellEnd = Math.max(voEndFrame, Math.min(durationInFrames - 10, voEndFrame + 8));
+      return (
+        interpolate(f, [voEndFrame - 2, swellEnd], [0.26, 0.40], {
           extrapolateLeft: "clamp",
           extrapolateRight: "clamp",
-        })
-      : 0.96;
+        }) * tailFade
+      );
+    }
 
-  const bgmVolume = (f: number): number => {
-    const fadeTailStart = Math.max(0, durationInFrames - 18);
     if (outroFrames > 0 && f >= outroStartFrame - 4) {
       const swell = interpolate(f, [outroStartFrame - 4, outroStartFrame + 10], [0.22, 0.40], {
         extrapolateLeft: "clamp",
         extrapolateRight: "clamp",
       });
-      const tailFade = interpolate(f, [fadeTailStart, durationInFrames], [1, 0], {
-        extrapolateLeft: "clamp",
-        extrapolateRight: "clamp",
-      });
       return swell * tailFade;
     }
+
     const hookEnvelope = interpolate(f, [0, coverIntroFrames + 15], [0.36, 0.22], {
-      extrapolateLeft: "clamp",
-      extrapolateRight: "clamp",
-    });
-    const tailFade = interpolate(f, [fadeTailStart, durationInFrames], [1, 0], {
       extrapolateLeft: "clamp",
       extrapolateRight: "clamp",
     });
@@ -1342,8 +1402,11 @@ export const AutoVideo: React.FC<AutoVideoProps> = ({ episode }) => {
             />
           </Sequence>
           {outroFrames > 0 && (
-            <Sequence from={outroStartFrame} durationInFrames={60}>
-              <Audio src={staticFile("sfx/outro-stinger.mp3")} volume={0.62} />
+            <Sequence from={outroStartFrame} durationInFrames={Math.min(60, outroFrames)}>
+              <Audio
+                src={staticFile("sfx/outro-stinger.mp3")}
+                volume={isVoiceSyncedOutro ? 0.34 : 0.62}
+              />
             </Sequence>
           )}
         </>
@@ -1388,30 +1451,28 @@ export const AutoVideo: React.FC<AutoVideoProps> = ({ episode }) => {
         paddingRightPx={104}
         maxWidthPx={920}
         fontSizePx={34}
-        hideAfterFrame={outroFrames > 0 ? outroStartFrame : undefined}
+        hideAfterFrame={outroFrames > 0 && !isVoiceSyncedOutro ? outroStartFrame : undefined}
       />
 
-      {/* @zamallrock Glass Pill Watermark (9:16 Safe-Zone bottom: 330px; fades cleanly into OutroScene) */}
-      {persistentWatermarkOpacity > 0.01 && (
-        <div
-          style={{
-            position: "absolute",
-            left: 0,
-            right: 0,
-            bottom: 330,
-            display: "flex",
-            justifyContent: "center",
-            pointerEvents: "none",
-            zIndex: 40,
-            opacity: persistentWatermarkOpacity,
-          }}
-        >
-          <Img
-            src={staticFile("credit/badge-zamallrock-glass.png")}
-            style={{ width: 210 }}
-          />
-        </div>
-      )}
+      {/* @zamallrock Glass Pill Watermark (9:16 Safe-Zone bottom: 330px; persistent across OutroScene) */}
+      <div
+        style={{
+          position: "absolute",
+          left: 0,
+          right: 0,
+          bottom: 330,
+          display: "flex",
+          justifyContent: "center",
+          pointerEvents: "none",
+          zIndex: 40,
+          opacity: 0.96,
+        }}
+      >
+        <Img
+          src={staticFile("credit/badge-zamallrock-glass.png")}
+          style={{ width: 210 }}
+        />
+      </div>
     </AbsoluteFill>
   );
 };

@@ -87,7 +87,7 @@ def detect_silences(
 
 
 def detect_speech_segments(audio_path: Path, duration: float) -> list[tuple[float, float]]:
-    silences = detect_silences(audio_path, duration, noise_db=-34, min_dur=0.14)
+    silences = detect_silences(audio_path, duration, noise_db=-30, min_dur=0.16)
     segments: list[tuple[float, float]] = []
     cursor = 0.0
     for s_start, s_end in silences:
@@ -372,7 +372,9 @@ def _load_gemini_keys_for_align() -> list[str]:
             mod = importlib.util.module_from_spec(spec)
             spec.loader.exec_module(mod)
             _, env_vars = mod.find_env_vars()
-            return mod.collect_keys(env_vars)
+            merged = dict(mod.load_env_file(str(ROOT / ".env")))
+            merged.update(env_vars)
+            return mod.collect_keys(merged)
     except Exception:
         pass
     out = []
@@ -402,32 +404,41 @@ def align_segments_with_gemini(
     if not script_words:
         return None
 
+    use_segments = _merge_segments_to_limit(segments, 24) if len(segments) > 24 else segments
+
+    parts: list[dict] = []
     try:
         with tempfile.TemporaryDirectory() as td:
-            small_mp3 = Path(td) / "align.mp3"
-            subprocess.run(
-                [
-                    "ffmpeg", "-y", "-loglevel", "error",
-                    "-i", str(audio_path),
-                    "-ac", "1", "-ar", "16000", "-b:a", "24k",
-                    str(small_mp3),
-                ],
-                check=True,
-                timeout=30,
-            )
-            audio_b64 = base64.b64encode(small_mp3.read_bytes()).decode("ascii")
+            for i, (s, e) in enumerate(use_segments):
+                seg_mp3 = Path(td) / f"seg_{i}.mp3"
+                pad_s = max(0.0, s - 0.03)
+                pad_e = min(duration, e + 0.03)
+                subprocess.run(
+                    [
+                        "ffmpeg", "-y", "-loglevel", "error",
+                        "-ss", f"{pad_s:.3f}", "-to", f"{pad_e:.3f}",
+                        "-i", str(audio_path),
+                        "-ac", "1", "-ar", "16000", "-b:a", "24k",
+                        str(seg_mp3),
+                    ],
+                    check=True,
+                    timeout=15,
+                )
+                seg_b64 = base64.b64encode(seg_mp3.read_bytes()).decode("ascii")
+                parts.append({"text": f"Segment {i} ({s:.2f}s-{e:.2f}s):"})
+                parts.append({"inline_data": {"mime_type": "audio/mpeg", "data": seg_b64}})
     except Exception:
         return None
 
-    seg_desc = "\n".join(f"{i}: {s:.2f}s-{e:.2f}s" for i, (s, e) in enumerate(segments))
-    prompt = (
-        f"Listen carefully to the audio ({duration:.2f}s) and map the exact spoken script to the "
-        f"{len(segments)} acoustic speech segments below.\n"
-        f"Script:\n{script_text.strip()}\n\n"
-        f"Segments:\n{seg_desc}\n\n"
-        f'Return ONLY a JSON object with key "segments": array of {{"index": int, "text": string}} '
-        f"of length {len(segments)}. Every word from the script must appear once in exact order with exact spelling and punctuation."
-    )
+    parts.append({
+        "text": (
+            f"Above are {len(use_segments)} separate audio clips sliced in chronological order from one narration.\n"
+            f"Exact full script:\n{script_text.strip()}\n\n"
+            f'Return ONLY a JSON object with key "segments": array of {{"index": int, "text": string}} '
+            f"of length {len(use_segments)}, containing the exact words spoken in each corresponding clip. "
+            f"Every word from the script must appear once in exact order with exact spelling and punctuation."
+        )
+    })
 
     preferred = os.environ.get("VO_ALIGN_MODEL", "").strip()
     models = [m for m in (preferred, "gemini-3.5-flash-lite", "gemini-flash-latest", "gemini-3.5-flash") if m]
@@ -440,10 +451,7 @@ def align_segments_with_gemini(
         payload = json.dumps({
             "contents": [{
                 "role": "user",
-                "parts": [
-                    {"inline_data": {"mime_type": "audio/mpeg", "data": audio_b64}},
-                    {"text": prompt},
-                ],
+                "parts": parts,
             }],
             "generationConfig": {
                 "temperature": 0.0,
@@ -463,24 +471,36 @@ def align_segments_with_gemini(
                 method="POST",
             )
             try:
-                with urllib.request.urlopen(req, timeout=25) as r:
+                with urllib.request.urlopen(req, timeout=35) as r:
                     resp = json.loads(r.read().decode("utf-8"))
                 out_txt = resp["candidates"][0]["content"]["parts"][0]["text"]
                 parsed = json.loads(out_txt)
                 items = parsed if isinstance(parsed, list) else (parsed.get("segments") or [])
-                reconciled = _reconcile_aligned_segments(script_words, items, segments)
+                reconciled = _reconcile_aligned_segments(script_words, items, use_segments)
                 if reconciled:
                     print(
                         f"[VO-Align] Gemini acoustic segment alignment OK ({model_name}, {len(reconciled)} segments)",
                         file=sys.stderr,
                     )
                     return reconciled
+                print(
+                    f"[VO-Align] {model_name} reconcile mismatch ({len(items)}/{len(use_segments)} items)",
+                    file=sys.stderr,
+                )
                 break
             except urllib.error.HTTPError as e:
-                if e.code == 429:
+                print(
+                    f"[VO-Align] {model_name} HTTP {e.code}",
+                    file=sys.stderr,
+                )
+                if e.code in (429, 500, 502, 503, 504):
                     continue
                 break
-            except Exception:
+            except Exception as exc:
+                print(
+                    f"[VO-Align] {model_name} attempt failed: {type(exc).__name__}",
+                    file=sys.stderr,
+                )
                 break
     return None
 
@@ -809,6 +829,114 @@ def synthesize_gemini_vo(
             sys.exit(42)
 
 
+_CTA_PHRASES = (
+    "simpan",
+    "save",
+    "follow",
+    "ikuti",
+    "komen",
+    "komentar",
+    "bagikan",
+    "share",
+    "subscribe",
+    "tulis di",
+    "ketik",
+    "tag teman",
+    "kirim ke",
+    "coba sekarang",
+    "coba langsung",
+    "cek link",
+    "cek bio",
+    "part 2",
+    "update berikutnya",
+    "trik berikutnya",
+    "tips berikutnya",
+    "episode berikutnya",
+    "@zamallrock",
+    "zamallrock",
+    "ceritain di",
+    "menurut kamu",
+)
+
+
+def _split_word_timings_into_sentences(
+    word_timings: list[tuple[str, float, float]],
+) -> list[list[tuple[str, float, float]]]:
+    sentences: list[list[tuple[str, float, float]]] = []
+    cur: list[tuple[str, float, float]] = []
+    for item in word_timings:
+        cur.append(item)
+        word = item[0]
+        if re.search(r"[.!?]$", word) and not re.fullmatch(r"\d+\.", word):
+            sentences.append(cur)
+            cur = []
+    if cur:
+        sentences.append(cur)
+    return sentences
+
+
+def _is_cta_sentence(sentence_words: list[tuple[str, float, float]]) -> bool:
+    if not sentence_words:
+        return False
+    text = " ".join(w for w, _, _ in sentence_words).lower()
+    return any(phrase in text for phrase in _CTA_PHRASES)
+
+
+def detect_voice_synced_outro(
+    word_timings: list[tuple[str, float, float]],
+    duration: float,
+    outro_cfg: dict | None,
+) -> dict:
+    cfg = outro_cfg if isinstance(outro_cfg, dict) else {}
+    if not bool(cfg.get("enabled", True)):
+        return {"mode": "disabled", "cta_start_sec": None, "tail_sec": 0.0}
+
+    vs = cfg.get("voice_synced", "auto")
+    if vs is False:
+        return {"mode": "trailing", "cta_start_sec": None, "tail_sec": 0.0}
+
+    sentences = _split_word_timings_into_sentences(word_timings)
+    if len(sentences) < 2:
+        return {"mode": "trailing", "cta_start_sec": None, "tail_sec": 0.0}
+
+    cta_words = sentences[-1]
+    if (
+        len(sentences) >= 3
+        and len(sentences[-2]) <= 7
+        and (duration - cta_words[0][1]) < 1.8
+        and (duration - sentences[-2][0][1]) <= 6.0
+    ):
+        prev_sent = sentences[-2]
+        if (
+            vs is True
+            or prev_sent[-1][0].endswith("?")
+            or _is_cta_sentence(prev_sent)
+        ):
+            cta_words = prev_sent + cta_words
+
+    cta_start_sec = float(cta_words[0][1])
+    cta_dur = max(0.0, float(duration) - cta_start_sec)
+    is_match = False
+    if vs is True:
+        is_match = 0.5 <= cta_dur <= 7.5 and cta_dur <= duration * 0.38
+    else:
+        is_match = (
+            _is_cta_sentence(cta_words)
+            and 0.7 <= cta_dur <= 7.0
+            and cta_dur <= duration * 0.35
+        )
+
+    if not is_match:
+        return {"mode": "trailing", "cta_start_sec": None, "tail_sec": 0.0}
+
+    tail_sec = max(0.5, min(1.5, float(cfg.get("tail_sec", 0.85))))
+    return {
+        "mode": "voice_synced",
+        "cta_start_sec": round(cta_start_sec, 4),
+        "tail_sec": tail_sec,
+    }
+
+
 def main():
     parser = argparse.ArgumentParser(
         description="Generate VO Gemini TTS Charon (tanpa fallback edge-tts) untuk mode motion atau animation."
@@ -907,32 +1035,53 @@ def main():
     max_total_frames = math.floor(58.5 * FPS)
     vo_frames = math.ceil(duration * FPS)
 
-    if outro_enabled:
-        max_outro_sec = max(1.2, min(2.8, 58.5 - duration - (cover_intro_frames / FPS) - (post_vo_pad_frames / FPS)))
-        default_outro_sec = min(2.5, max_outro_sec)
-        requested_outro_sec = float(outro_cfg.get("duration_sec", default_outro_sec))
-        outro_sec = max(0.0, min(requested_outro_sec, max_outro_sec))
-        outro_frames = int(episode.get("outro_frames", round(outro_sec * FPS)))
-        outro_frames = max(36, min(90, outro_frames))
-    else:
-        outro_frames = 0
-
-    raw_total_frames = cover_intro_frames + vo_frames + post_vo_pad_frames + outro_frames
-    total_frames = max(min_total_frames, min(raw_total_frames, max_total_frames))
-    if outro_enabled and total_frames == max_total_frames:
-        available_outro = total_frames - (cover_intro_frames + vo_frames + 3)
-        outro_frames = max(30, min(outro_frames, available_outro)) if available_outro >= 30 else 0
-    total_seconds = total_frames / FPS
-
     segments = detect_speech_segments(out_mp3, duration)
     word_timings = compute_word_timings(script_text, segments, audio_path=out_mp3, duration=duration)
     caption_lines = build_caption_lines_from_timings(word_timings, duration, FPS)
+
+    outro_plan = detect_voice_synced_outro(word_timings, duration, outro_cfg)
+    outro_mode = outro_plan["mode"]
+    outro_start_frame: int | None = None
+
+    if outro_mode == "disabled":
+        outro_frames = 0
+        raw_total_frames = cover_intro_frames + vo_frames + post_vo_pad_frames
+        total_frames = max(min_total_frames, min(raw_total_frames, max_total_frames))
+    elif outro_mode == "voice_synced":
+        outro_start_frame = cover_intro_frames + max(30, round(outro_plan["cta_start_sec"] * FPS) - 2)
+        cta_frames = max(1, (cover_intro_frames + vo_frames) - outro_start_frame)
+        tail_frames = max(round(outro_plan["tail_sec"] * FPS), max(0, 54 - cta_frames))
+        raw_total_frames = cover_intro_frames + vo_frames + tail_frames
+        total_frames = max(min_total_frames, min(raw_total_frames, max_total_frames))
+        outro_start_frame = min(outro_start_frame, max(cover_intro_frames + 30, total_frames - 45))
+        outro_frames = max(0, total_frames - outro_start_frame)
+    else:
+        if outro_enabled:
+            max_outro_sec = max(1.2, min(2.8, 58.5 - duration - (cover_intro_frames / FPS) - (post_vo_pad_frames / FPS)))
+            default_outro_sec = min(2.5, max_outro_sec)
+            requested_outro_sec = float(outro_cfg.get("duration_sec", default_outro_sec))
+            outro_sec = max(0.0, min(requested_outro_sec, max_outro_sec))
+            outro_frames = int(episode.get("outro_frames", round(outro_sec * FPS)))
+            outro_frames = max(36, min(90, outro_frames))
+        else:
+            outro_frames = 0
+
+        raw_total_frames = cover_intro_frames + vo_frames + post_vo_pad_frames + outro_frames
+        total_frames = max(min_total_frames, min(raw_total_frames, max_total_frames))
+        if outro_enabled and total_frames == max_total_frames:
+            available_outro = total_frames - (cover_intro_frames + vo_frames + 3)
+            outro_frames = max(30, min(outro_frames, available_outro)) if available_outro >= 30 else 0
+        outro_start_frame = (total_frames - outro_frames) if outro_frames > 0 else None
+
+    total_seconds = total_frames / FPS
 
     if episode:
         episode["audio_duration_sec"] = round(duration, 2)
         episode["fps"] = FPS
         episode["cover_intro_frames"] = cover_intro_frames
         episode["outro_frames"] = outro_frames
+        episode["outro_start_frame"] = outro_start_frame
+        episode["outro_mode"] = outro_mode
         episode["total_frames"] = total_frames
         episode["has_voiceover"] = True
         episode["voiceover_file"] = cfg["vo_rel"]
@@ -946,6 +1095,8 @@ def main():
         "fps": FPS,
         "cover_intro_frames": cover_intro_frames,
         "outro_frames": outro_frames,
+        "outro_start_frame": outro_start_frame,
+        "outro_mode": outro_mode,
         "total_frames": total_frames,
         "caption_lines_count": len(caption_lines),
         "within_15s_to_58s_limit": (15.0 <= total_seconds <= 58.5 and duration <= 57.5),

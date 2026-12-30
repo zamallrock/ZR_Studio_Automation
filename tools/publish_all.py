@@ -814,6 +814,7 @@ def append_history(history_path: Path, mode: str, episode: dict, qc: dict, publi
     wib = datetime.timezone(datetime.timedelta(hours=7))
     ep_date = episode.get("date") or datetime.datetime.now(wib).strftime("%Y-%m-%d")
     ep_topic = episode.get("topic", "-")
+    cta_style = (episode.get("outro") or {}).get("cta_style") or episode.get("cta_style")
     now_iso = datetime.datetime.now(wib).isoformat()
 
     existing = None
@@ -831,6 +832,8 @@ def append_history(history_path: Path, mode: str, episode: dict, qc: dict, publi
         existing["timestamp_wib"] = now_iso
         if qc.get("duration_sec") is not None:
             existing["duration_sec"] = qc.get("duration_sec")
+        if cta_style:
+            existing["cta_style"] = cta_style
     else:
         entry = {
             "date": ep_date,
@@ -842,6 +845,8 @@ def append_history(history_path: Path, mode: str, episode: dict, qc: dict, publi
         }
         if episode.get("pillar"):
             entry["pillar"] = episode["pillar"]
+        if cta_style:
+            entry["cta_style"] = cta_style
         data["episodes"].append(entry)
     tmp_path = history_path.parent / f"{history_path.name}.tmp.{os.getpid()}"
     try:

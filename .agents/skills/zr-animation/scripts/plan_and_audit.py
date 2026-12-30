@@ -38,7 +38,10 @@ def build_timeline(beats_cfg: dict[str, Any], words: list[dict[str, Any]], audio
     fps = int(beats_cfg.get("fps", 30))
     ratio = beats_cfg.get("aspect_ratio", "9:16")
     width, height = FORMAT_DIMS.get(ratio, (1080, 1920))
-    total_frames = max(1, round(audio_dur * fps))
+    raw_tail = beats_cfg.get("outro_tail_sec", 0.85 if audio_dur >= 14.0 else 0.0)
+    tail_sec = max(0.0, min(float(raw_tail), max(0.0, 58.2 - audio_dur)))
+    total_dur = audio_dur + tail_sec
+    total_frames = max(1, round(total_dur * fps))
 
     # Group words by beat_id
     by_beat: dict[str, list[dict[str, Any]]] = {}
@@ -102,6 +105,24 @@ def build_timeline(beats_cfg: dict[str, Any], words: list[dict[str, Any]], audio
                 "source": f"{b['id']}:cue",
             })
 
+    if built_beats:
+        if not any(float(ev.get("time", 999.0)) <= 0.15 for ev in sfx_events):
+            sfx_events.insert(0, {
+                "time": 0.0,
+                "kind": "hook_impact",
+                "gain": 0.52,
+                "source": f"{built_beats[0]['id']}:hook_impact",
+            })
+        last_b = built_beats[-1]
+        has_outro = bool(last_b.get("is_outro")) or isinstance(last_b.get("outro"), dict)
+        if has_outro and not any(ev.get("kind") == "outro_stinger" for ev in sfx_events):
+            sfx_events.append({
+                "time": max(0.0, float(last_b["start_sec"])),
+                "kind": "outro_stinger",
+                "gain": 0.36,
+                "source": f"{last_b['id']}:outro_stinger",
+            })
+
     return {
         "title": beats_cfg.get("title", "Untitled Explainer"),
         "slug": beats_cfg.get("slug", "explainer"),
@@ -114,7 +135,9 @@ def build_timeline(beats_cfg: dict[str, Any], words: list[dict[str, Any]], audio
         "width": width,
         "height": height,
         "fps": fps,
-        "duration_sec": round(audio_dur, 4),
+        "voice_duration_sec": round(audio_dur, 4),
+        "outro_tail_sec": round(tail_sec, 4),
+        "duration_sec": round(total_dur, 4),
         "total_frames": total_frames,
         "captions": beats_cfg.get("captions", True),
         "caption_max_words": beats_cfg.get("caption_max_words", 3),

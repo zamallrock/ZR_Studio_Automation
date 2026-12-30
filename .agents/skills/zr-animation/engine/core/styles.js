@@ -1210,3 +1210,152 @@ export function drawCaptions(ctx, w, h, phrase, opts = {}) {
   ctx.restore();
   ctx.restore();
 }
+
+// ============================================================================
+// SAFE-ZONE BRANDED OUTRO OVERLAY (Topic-Specific CTA Card + Animated Pills)
+// ============================================================================
+
+export function drawOutroOverlay(ctx, w, h, localT, duration, cfg = {}) {
+  const isPortrait = h > w;
+  const handle = cfg.handle || '@zamallrock';
+  const kicker = String(cfg.kicker || 'LANJUT EXPLORE').toUpperCase();
+  const headline = String(cfg.headline || 'Simpan & Follow');
+  const accent = cfg.accent || '#C084FC';
+  const pills = Array.isArray(cfg.cta_pills) && cfg.cta_pills.length > 0
+    ? cfg.cta_pills.slice(0, 3)
+    : ['Simpan', 'Bagikan', `Follow ${handle}`];
+
+  const enterP = clamp(localT / 0.35);
+  const easeP = EASING.entranceSharp(enterP);
+  const slideY = (1 - easeP) * 34;
+
+  const cardW = isPortrait ? Math.min(896, w - 120) : Math.min(760, w * 0.62);
+  const cardH = isPortrait ? 228 : 196;
+  const cardX = (w - cardW) * 0.5;
+  // Safe-zone: sits cleanly at y ~ 1126..1354 on 1080x1920, above captions (bottom:396) & watermark (bottom:330)
+  const cardY = isPortrait ? (h - 566 - cardH) : (h - 190 - cardH);
+
+  ctx.save();
+  ctx.globalAlpha = easeP;
+  ctx.translate(0, slideY);
+
+  // Soft obsidian glass CTA card with subtle violet rim glow
+  ctx.save();
+  ctx.shadowColor = 'rgba(0, 0, 0, 0.58)';
+  ctx.shadowBlur = 32;
+  ctx.shadowOffsetY = 12;
+  ctx.fillStyle = 'rgba(11, 10, 20, 0.86)';
+  ctx.beginPath();
+  ctx.roundRect(cardX, cardY, cardW, cardH, 28);
+  ctx.fill();
+  ctx.restore();
+
+  const rimGrad = ctx.createLinearGradient(cardX, cardY, cardX + cardW, cardY + cardH);
+  rimGrad.addColorStop(0, colorWithAlpha(accent, 0.56));
+  rimGrad.addColorStop(0.5, 'rgba(34, 211, 238, 0.34)');
+  rimGrad.addColorStop(1, colorWithAlpha('#9635DA', 0.62));
+  ctx.strokeStyle = rimGrad;
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.roundRect(cardX, cardY, cardW, cardH, 28);
+  ctx.stroke();
+
+  // Top kicker flanked by subtle cyan lines
+  const cyKicker = cardY + 34;
+  ctx.font = `700 ${isPortrait ? 19 : 16}px 'Plus Jakarta Sans', Inter, system-ui, sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  const kWidth = ctx.measureText(kicker).width;
+  ctx.strokeStyle = 'rgba(34, 211, 238, 0.55)';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(w * 0.5 - kWidth * 0.5 - 52, cyKicker);
+  ctx.lineTo(w * 0.5 - kWidth * 0.5 - 14, cyKicker);
+  ctx.moveTo(w * 0.5 + kWidth * 0.5 + 14, cyKicker);
+  ctx.lineTo(w * 0.5 + kWidth * 0.5 + 52, cyKicker);
+  ctx.stroke();
+  ctx.fillStyle = '#22D3EE';
+  ctx.fillText(kicker, w * 0.5, cyKicker);
+
+  // Headline
+  const headY = cardY + 86;
+  ctx.font = `800 ${isPortrait ? 46 : 38}px 'Bricolage Grotesque', Inter, system-ui, sans-serif`;
+  ctx.fillStyle = '#F8FAFC';
+  ctx.fillText(headline, w * 0.5, headY, cardW - 56);
+
+  // Staggered animated CTA pills with glint sweep on primary pill
+  const pillFont = isPortrait ? 23 : 19;
+  ctx.font = `700 ${pillFont}px 'Plus Jakarta Sans', Inter, system-ui, sans-serif`;
+  const pillGap = 14;
+  const pillH = isPortrait ? 52 : 44;
+  const pillMeta = pills.map((rawLabel, idx) => {
+    const label = String(rawLabel || '').trim();
+    const isPrimary = idx === pills.length - 1;
+    const tw = ctx.measureText(label).width;
+    const pw = tw + (isPrimary ? 50 : 40);
+    return { label, isPrimary, pw };
+  });
+  const totalPillsW = pillMeta.reduce((sum, p) => sum + p.pw, 0) + pillGap * Math.max(0, pillMeta.length - 1);
+  const pillScale = totalPillsW > cardW - 44 ? (cardW - 44) / totalPillsW : 1;
+
+  ctx.save();
+  ctx.translate(w * 0.5, cardY + 158);
+  ctx.scale(pillScale, pillScale);
+
+  let px = -totalPillsW * 0.5;
+  for (let i = 0; i < pillMeta.length; i++) {
+    const pm = pillMeta[i];
+    const sp = spring(Math.max(0, localT - (0.14 + i * 0.08)), SPRING_PRESETS.snappy);
+    const pAlpha = clamp(sp * 1.15);
+    const pY = lerp(16, 0, clamp(sp));
+    const pX = px;
+    const py = -pillH * 0.5 + pY;
+
+    ctx.save();
+    ctx.globalAlpha = easeP * pAlpha;
+    ctx.beginPath();
+    ctx.roundRect(pX, py, pm.pw, pillH, 999);
+    if (pm.isPrimary) {
+      const pg = ctx.createLinearGradient(pX, py, pX + pm.pw, py + pillH);
+      pg.addColorStop(0, '#690AAE');
+      pg.addColorStop(1, '#9635DA');
+      ctx.fillStyle = pg;
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(216, 180, 254, 0.78)';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      // Animated glint sweep keeps final tail frames alive and non-frozen
+      const glintCycle = ((localT + 0.2) % 1.45) / 1.45;
+      ctx.save();
+      ctx.beginPath();
+      ctx.roundRect(pX, py, pm.pw, pillH, 999);
+      ctx.clip();
+      const gx = pX - 40 + glintCycle * (pm.pw + 80);
+      const gg = ctx.createLinearGradient(gx - 28, py, gx + 28, py);
+      gg.addColorStop(0, 'rgba(255,255,255,0)');
+      gg.addColorStop(0.5, 'rgba(255,255,255,0.42)');
+      gg.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.fillStyle = gg;
+      ctx.fillRect(gx - 30, py - 4, 60, pillH + 8);
+      ctx.restore();
+    } else {
+      ctx.fillStyle = 'rgba(23, 24, 38, 0.94)';
+      ctx.fill();
+      ctx.strokeStyle = i === 0 ? 'rgba(192, 132, 252, 0.45)' : 'rgba(34, 211, 238, 0.45)';
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+    }
+
+    ctx.fillStyle = '#F8FAFC';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(pm.label, pX + pm.pw * 0.5, py + pillH * 0.5 + 1);
+    ctx.restore();
+
+    px += pm.pw + pillGap;
+  }
+
+  ctx.restore();
+  ctx.restore();
+}
