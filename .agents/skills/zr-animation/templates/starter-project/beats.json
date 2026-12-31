@@ -3,8 +3,7 @@
   "slug": "starter_explainer",
   "aspect_ratio": "9:16",
   "fps": 30,
-  "voice_id": "JBFqnCBsd6RMkjVDRZzb",
-  "model_id": "eleven_multilingual_v2",
+  "outro_tail_sec": 0.85,
   "captions": true,
   "caption_max_words": 3,
   "palette": {

@@ -14,4 +14,4 @@ High views come from **clarity + emotional tension + zero filler**. Every spoken
 
 - **One Idea Per Beat:** If a beat tries to explain three things, split it into three beats or add timed `sub_events`.
 - **Visual Metaphor Over Literal Reading:** Don't put the spoken sentence as giant paragraph text on screen. Show the *concept* happening (a phone draining battery juice into an hourglass, a tower of 3D blocks tipping over) and reinforce with 1–3 crisp keyword labels or numbers.
-- **Mobile-First Readability (`9:16`):** Keep primary focal subjects inside the central safe zone (`top > 150px`, `bottom < 1580px`, `right < 945px` at `1080x1920`) so TikTok/Reels/Shorts UI icons never cover crucial acting or labels.
+- **Mobile-First Readability (`9:16`):** Keep primary focal subjects inside the `zr-motion`-aligned safe-zone stage (`top >= 215px`, `bottom <= 1380px`, `left >= 64px`, `right <= 992px` at `1080x1920`, active stage `928x1165`) so TikTok/Reels/Shorts UI icons, captions (`bottom: 396px`), and watermark (`bottom: 330px`) never cover crucial acting or labels.

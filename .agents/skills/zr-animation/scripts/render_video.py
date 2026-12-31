@@ -399,7 +399,7 @@ def run_full_render_cdp(
     total_frames = int(timeline["total_frames"])
     w, h = int(timeline["width"]), int(timeline["height"])
     stem = re.sub(r"[^a-zA-Z0-9_-]+", "_", (output_name or "final").strip()) or "final"
-    export_fmt = (fmt or timeline.get("export_format") or "mp4").lower().lstrip(".")
+    export_fmt = (fmt or timeline.get("output_format") or "mp4").lower().lstrip(".")
     silent_mp4 = out_dir / f"{stem}_silent.mp4"
     final_mp4 = out_dir / f"{stem}.mp4"
 
@@ -417,7 +417,7 @@ def run_full_render_cdp(
     ff_proc = subprocess.Popen(
         [
             "ffmpeg", "-y", "-loglevel", "error",
-            "-f", "image2pipe", "-vcodec", "mjpeg", "-r", str(fps),
+            "-f", "image2pipe", "-vcodec", "png", "-r", str(fps),
             "-i", "-",
             "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "13", "-preset", "medium",
             "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709",

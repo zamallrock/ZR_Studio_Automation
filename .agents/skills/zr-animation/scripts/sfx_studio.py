@@ -585,7 +585,7 @@ def main() -> None:
         [
             "ffmpeg", "-y", "-loglevel", "error",
             "-i", str(raw_mix),
-            "-af", "loudnorm=I=-14:TP=-1.0:LRA=7",
+            "-af", "loudnorm=I=-14:TP=-1.5:LRA=7",
             "-ar", str(SR), "-ac", "2", "-c:a", "pcm_s16le",
             str(master_wav),
         ],

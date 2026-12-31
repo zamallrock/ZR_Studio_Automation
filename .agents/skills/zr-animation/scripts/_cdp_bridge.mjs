@@ -95,6 +95,19 @@ async function run() {
   });
 
   const cdp = new CDP(ws);
+  const runtimeErrors = [];
+  ws.addEventListener("message", (ev) => {
+    try {
+      const msg = JSON.parse(String(ev.data));
+      if (msg.method === "Runtime.exceptionThrown") {
+        const desc =
+          msg.params?.exceptionDetails?.exception?.description ||
+          msg.params?.exceptionDetails?.text ||
+          "Unknown runtime exception";
+        runtimeErrors.push(desc);
+      }
+    } catch {}
+  });
   await cdp.send("Page.enable");
   await cdp.send("Runtime.enable");
   await cdp.send("Emulation.setDeviceMetricsOverride", {
@@ -105,15 +118,26 @@ async function run() {
   });
   await cdp.send("Page.navigate", { url });
 
-  // Wait for window.__STUDIO_READY === true
+  // Wait for window.__STUDIO_READY === true (fail-fast on JS errors or timeout)
   const readyStart = Date.now();
+  let ready = false;
   while (Date.now() - readyStart < 25000) {
+    if (runtimeErrors.length > 0) {
+      throw new Error(`Studio JS exception during boot: ${runtimeErrors[0]}`);
+    }
     const res = await cdp.send("Runtime.evaluate", {
       expression: "Boolean(window.__STUDIO_READY)",
       returnByValue: true,
     });
-    if (res?.result?.value === true) break;
+    if (res?.result?.value === true) {
+      ready = true;
+      break;
+    }
     await new Promise((r) => setTimeout(r, 150));
+  }
+  if (!ready) {
+    const detail = runtimeErrors.length ? ` | last error: ${runtimeErrors[0]}` : "";
+    throw new Error(`Timed out waiting for window.__STUDIO_READY after 25s${detail}`);
   }
 
   if (framesJson && outDir) {
@@ -124,19 +148,27 @@ async function run() {
         expression: `window.__CAPTURE_FRAME(${item.frame})`,
         returnByValue: true,
       });
+      if (res?.exceptionDetails) {
+        throw new Error(`Frame ${item.frame} JS error: ${res.exceptionDetails.text}`);
+      }
       const dataUrl = res?.result?.value || "";
       const b64 = dataUrl.split(",")[1] || "";
+      if (!b64) throw new Error(`Empty frame data for frame ${item.frame}`);
       fs.writeFileSync(path.join(outDir, item.filename), Buffer.from(b64, "base64"));
     }
   } else if (pipeAll > 0) {
     const lastF = Math.min(pipeAll - 1, endFrame);
     for (let f = startFrame; f <= lastF; f++) {
       const res = await cdp.send("Runtime.evaluate", {
-        expression: `window.__CAPTURE_FRAME(${f}, 'image/jpeg', 0.92)`,
+        expression: `window.__CAPTURE_FRAME(${f}, 'image/png')`,
         returnByValue: true,
       });
+      if (res?.exceptionDetails) {
+        throw new Error(`Frame ${f} JS error: ${res.exceptionDetails.text}`);
+      }
       const dataUrl = res?.result?.value || "";
       const b64 = dataUrl.split(",")[1] || "";
+      if (!b64) throw new Error(`Empty PNG frame data for frame ${f}`);
       const buf = Buffer.from(b64, "base64");
       if (!process.stdout.write(buf)) {
         await new Promise((r) => process.stdout.once("drain", r));

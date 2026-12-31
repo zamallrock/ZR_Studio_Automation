@@ -28,6 +28,8 @@ export interface AnimationEpisodeData {
   date: string;
   pillar?: string;
   topic: string;
+  cta_style?: string;
+  audio_duration_sec?: number;
   hook_badge?: string;
   voiceover_script?: string;
   thumbnail?: AnimationThumbnailConfig;

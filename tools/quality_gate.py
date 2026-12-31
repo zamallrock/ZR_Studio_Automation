@@ -1,5 +1,7 @@
 import argparse
+from datetime import datetime, timezone
 import json
+import math
 import re
 import subprocess
 import sys
@@ -11,6 +13,14 @@ DEFAULT_MAX_FREEZE_SEC = {
     "motion": 2.5,
     "animation": 1.5,
 }
+DEFAULT_MAX_TRUE_PEAK_DBTP = -1.0
+
+SECRET_REDACT_PATTERNS = [
+    re.compile(r"AIza[0-9A-Za-z_-]{20,}"),
+    re.compile(r"AQ\.[0-9A-Za-z._-]{20,}"),
+    re.compile(r"sk_[0-9A-Za-z_-]{16,}"),
+    re.compile(r"gh[opsu]_[0-9A-Za-z_]{16,}"),
+]
 
 DEFAULT_EPISODE_PATH = {
     "motion": ROOT / "zr_engine" / "public" / "data" / "motion_episode.json",
@@ -452,7 +462,70 @@ def detect_freeze_frames(video_path: Path, max_freeze_sec: float) -> list[str]:
     return [line.strip() for line in proc.stderr.splitlines() if "freeze_start" in line]
 
 
-def verify_video(video_path: Path, report_path: Path, max_freeze_sec: float = 2.5) -> dict:
+def _redact_secrets(text: str) -> str:
+    clean = str(text or "")
+    for pat in SECRET_REDACT_PATTERNS:
+        clean = pat.sub("[REDACTED]", clean)
+    return clean
+
+
+def record_failure_event(mode: str, stage: str, error_msg: str, log_path: Path | None = None) -> Path:
+    """Append a redacted failure entry to JSONL log for recurring QA tracking."""
+    target = log_path or (ROOT / "out" / mode / "failure_log.jsonl")
+    target.parent.mkdir(parents=True, exist_ok=True)
+    entry = {
+        "ts": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
+        "mode": mode,
+        "stage": stage,
+        "error": _redact_secrets(error_msg)[:400],
+    }
+    with target.open("a", encoding="utf-8") as fh:
+        fh.write(json.dumps(entry, ensure_ascii=False) + "\n")
+    return target
+
+
+def measure_audio_loudness(video_path: Path) -> dict[str, float | None]:
+    """Measure integrated LUFS, true peak (dBTP), and LRA via ffmpeg loudnorm."""
+    proc = subprocess.run(
+        [
+            "ffmpeg", "-hide_banner", "-nostats",
+            "-i", str(video_path),
+            "-af", "loudnorm=I=-14:TP=-1:LRA=11:print_format=json",
+            "-vn", "-f", "null", "-",
+        ],
+        capture_output=True, text=True,
+    )
+    if proc.returncode != 0:
+        raise RuntimeError(f"QC GAGAL: ffmpeg loudnorm gagal ({proc.returncode}): {proc.stderr[-300:]}")
+    match = re.search(r"\{[\s\S]*?\"input_tp\"[\s\S]*?\}", proc.stderr)
+    if not match:
+        return {"integrated_lufs": None, "true_peak_dbtp": None, "loudness_range_lu": None}
+    try:
+        payload = json.loads(match.group(0))
+    except Exception:
+        return {"integrated_lufs": None, "true_peak_dbtp": None, "loudness_range_lu": None}
+
+    def _safe_float(key: str) -> float | None:
+        raw = payload.get(key)
+        try:
+            val = float(raw)
+        except (TypeError, ValueError):
+            return None
+        return round(val, 2) if math.isfinite(val) else None
+
+    return {
+        "integrated_lufs": _safe_float("input_i"),
+        "true_peak_dbtp": _safe_float("input_tp"),
+        "loudness_range_lu": _safe_float("input_lra"),
+    }
+
+
+def verify_video(
+    video_path: Path,
+    report_path: Path,
+    max_freeze_sec: float = 2.5,
+    max_true_peak_dbtp: float = DEFAULT_MAX_TRUE_PEAK_DBTP,
+) -> dict:
     if not video_path.exists():
         raise RuntimeError(f"QC GAGAL: File video tidak ditemukan di {video_path}")
 
@@ -517,6 +590,13 @@ def verify_video(video_path: Path, report_path: Path, max_freeze_sec: float = 2.
     if mean_db < -42.0:
         raise RuntimeError(f"QC GAGAL: Audio terlalu pelan atau bisu ({mean_db} dB).")
 
+    loud = measure_audio_loudness(video_path)
+    if loud["true_peak_dbtp"] is not None and loud["true_peak_dbtp"] > max_true_peak_dbtp:
+        raise RuntimeError(
+            f"QC GAGAL: True peak audio {loud['true_peak_dbtp']:.2f} dBTP melebihi batas aman "
+            f"{max_true_peak_dbtp:.1f} dBTP (risiko clipping AAC)."
+        )
+
     black_hits = detect_black_frames(video_path)
     if black_hits:
         raise RuntimeError(f"QC GAGAL: Terdeteksi black flash atau frame hitam: {black_hits[0]}")
@@ -539,6 +619,10 @@ def verify_video(video_path: Path, report_path: Path, max_freeze_sec: float = 2.
         "pix_fmt": pix_fmt,
         "color_space": color_space,
         "mean_volume_db": mean_db,
+        "integrated_lufs": loud["integrated_lufs"],
+        "true_peak_dbtp": loud["true_peak_dbtp"],
+        "loudness_range_lu": loud["loudness_range_lu"],
+        "max_true_peak_dbtp": max_true_peak_dbtp,
         "black_frame_events": 0,
         "freeze_frame_events": 0,
         "max_freeze_sec": max_freeze_sec,
@@ -554,6 +638,8 @@ def main():
     parser.add_argument("--video", help="Path ke file MP4 (opsional, default out/<mode>/final.mp4)")
     parser.add_argument("--report", help="Path output qc_report.json (opsional, default out/<mode>/qc_report.json)")
     parser.add_argument("--max-freeze", type=float, help="Batas maksimum frame beku dalam detik (default motion=2.5, animation=1.5)")
+    parser.add_argument("--max-true-peak", type=float, default=DEFAULT_MAX_TRUE_PEAK_DBTP, help=f"Batas maksimum true peak audio dBTP (default {DEFAULT_MAX_TRUE_PEAK_DBTP})")
+    parser.add_argument("--no-failure-log", action="store_true", help="Jangan tulis failure_log.jsonl saat QC gagal")
     parser.add_argument("--episode", help="Path episode JSON (default zr_engine/public/data/<mode>_episode.json)")
     parser.add_argument("--beats", help="Path beats.json opsional untuk jalur animation")
     parser.add_argument("--copy-only", action="store_true", help="Jalankan linter judul/cover/hook saja tanpa cek MP4")
@@ -602,7 +688,12 @@ def main():
         report_path = Path(args.report) if args.report else ROOT / "out" / args.mode / "qc_report.json"
         max_freeze = args.max_freeze if args.max_freeze is not None else DEFAULT_MAX_FREEZE_SEC[args.mode]
 
-        report = verify_video(video_path, report_path, max_freeze_sec=max_freeze)
+        report = verify_video(
+            video_path,
+            report_path,
+            max_freeze_sec=max_freeze,
+            max_true_peak_dbtp=args.max_true_peak,
+        )
         if not args.skip_copy and episode_path.is_file():
             copy_report = verify_copy(episode_path, beats_path=beats_path)
             report["copy_lint"] = copy_report
@@ -610,11 +701,16 @@ def main():
             report_path.write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
             print(json.dumps(report, indent=2, ensure_ascii=False))
             if not copy_report["ok"]:
+                if not args.no_failure_log:
+                    record_failure_event(args.mode, "copy_lint", "QC copy/hook gagal.")
                 print("ERROR: QC copy/hook gagal. Periksa field copy_lint di atas.", file=sys.stderr)
                 sys.exit(1)
         else:
             print(json.dumps(report, indent=2, ensure_ascii=False))
     except Exception as e:
+        is_adhoc = args.title is not None or args.hook is not None or args.hooks_file is not None
+        if not args.no_failure_log and not is_adhoc:
+            record_failure_event(args.mode, "copy_only" if args.copy_only else "quality_gate", str(e))
         print(f"ERROR: {e}", file=sys.stderr)
         sys.exit(1)
 

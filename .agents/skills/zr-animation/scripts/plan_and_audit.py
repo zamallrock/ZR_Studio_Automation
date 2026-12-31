@@ -23,6 +23,13 @@ VALID_STYLES = {
     "spatial-3d",
 }
 
+SINGLE_LOOK_TEMPLATES = {
+    "zr-cartoon",
+    "boil-line",
+    "cut-paper",
+    "tool-reel-host",
+}
+
 FORMAT_DIMS = {
     "9:16": (1080, 1920),
     "16:9": (1920, 1080),
@@ -131,6 +138,7 @@ def build_timeline(beats_cfg: dict[str, Any], words: list[dict[str, Any]], audio
         "template_id": beats_cfg.get("template_id", "custom"),
         "palette_id": beats_cfg.get("palette_id", "custom"),
         "stage_world": beats_cfg.get("stage_world", "custom"),
+        "single_look": bool(beats_cfg.get("single_look", False)),
         "aspect_ratio": ratio,
         "width": width,
         "height": height,
@@ -177,6 +185,17 @@ def audit_timeline(timeline: dict[str, Any]) -> list[str]:
 
     total_sec = timeline.get("duration_sec", 0)
     styles = [b.get("style") for b in beats]
+    char_dur = sum(
+        max(0.0, b["end_sec"] - b["start_sec"])
+        for b in beats
+        if b.get("style") == "character-acting"
+    )
+    char_ratio = char_dur / max(0.001, total_sec)
+    is_cartoon_story = (
+        char_ratio >= 0.60
+        or timeline.get("template_id") in ("zr-cartoon", "character-story", "stick-figure-acting", "animal-story")
+    )
+    is_single_look = bool(timeline.get("single_look")) or (timeline.get("template_id") in SINGLE_LOOK_TEMPLATES)
 
     for b in beats:
         bid = b.get("id", "?")
@@ -190,24 +209,52 @@ def audit_timeline(timeline: dict[str, Any]) -> list[str]:
 
         dur = b["end_sec"] - b["start_sec"]
         sub_events = b.get("sub_events", [])
-        if dur > 2.4 and len(sub_events) < 1:
-            errors.append(f"{bid}: beat lasts {dur:.2f}s (>2.4s) with no sub_events — risks static slide feel.")
+        if dur > 2.4:
+            min_subs = max(1, int(dur // 2.0))
+            if len(sub_events) < min_subs:
+                errors.append(
+                    f"{bid}: beat lasts {dur:.2f}s (>2.4s) with only {len(sub_events)} sub_events "
+                    f"(need >={min_subs}) — risks static slide feel."
+                )
 
-    # Multi-style diversity check: never repeat same style across the full video!
+    # Diversity check: cartoon stories may stay character-dominant across varied shot scales;
+    # non-cartoon multi-style videos >=12s must still blend at least 3 distinct visual styles.
     distinct = set(s for s in styles if s in VALID_STYLES)
-    if len(beats) >= 4 and total_sec >= 12.0 and len(distinct) < 3:
-        errors.append(
-            f"Style variety too low: used only {len(distinct)} style(s) {sorted(distinct)}. "
-            "Multi-style videos >=12s must blend at least 3 distinct visual styles."
-        )
+    distinct_shots = {b.get("shot_size") for b in beats if b.get("shot_size")}
+    if len(beats) >= 4 and total_sec >= 12.0:
+        if is_cartoon_story:
+            if not ((char_ratio >= 0.70 and len(distinct_shots) >= 3) or len(distinct) >= 2):
+                errors.append(
+                    f"Cartoon story variety too low: character_ratio={char_ratio:.2f}, "
+                    f"distinct_shots={len(distinct_shots)}, styles={sorted(distinct)}. "
+                    "Use >=70% character-acting with >=3 distinct shot sizes or blend >=2 styles."
+                )
+        elif is_single_look:
+            if not (len(distinct_shots) >= 3 or len(distinct) >= 2):
+                errors.append(
+                    f"Single-look shot variety too low: distinct_shots={len(distinct_shots)}, "
+                    f"styles={sorted(distinct)}. Vary across >=3 shot sizes or blend >=2 styles."
+                )
+        elif len(distinct) < 3:
+            errors.append(
+                f"Style variety too low: used only {len(distinct)} style(s) {sorted(distinct)}. "
+                "Multi-style videos >=12s must blend at least 3 distinct visual styles."
+            )
 
     for i in range(1, len(beats)):
         prev_b, cur_b = beats[i - 1], beats[i]
         if cur_b.get("style") == prev_b.get("style") and not cur_b.get("allow_same_style_reason"):
-            errors.append(
-                f"{cur_b['id']} repeats style '{cur_b['style']}' immediately after {prev_b['id']}. "
-                "Switch visual styles across adjacent beats or set explicit allow_same_style_reason + shot-size jump."
+            consistent_jump = (
+                (is_cartoon_story and cur_b.get("style") == "character-acting") or is_single_look
+            ) and (
+                cur_b.get("shot_size") != prev_b.get("shot_size")
+                or cur_b.get("stage_world") != prev_b.get("stage_world")
             )
+            if not consistent_jump:
+                errors.append(
+                    f"{cur_b['id']} repeats style '{cur_b['style']}' immediately after {prev_b['id']}. "
+                    "Switch visual styles across adjacent beats or set explicit allow_same_style_reason + shot-size jump."
+                )
         prev_cam = (prev_b.get("shot_size"), (prev_b.get("camera") or {}).get("move"))
         cur_cam = (cur_b.get("shot_size"), (cur_b.get("camera") or {}).get("move"))
         if prev_cam == cur_cam and prev_cam != (None, None):
@@ -215,11 +262,11 @@ def audit_timeline(timeline: dict[str, Any]) -> list[str]:
                 f"{cur_b['id']} repeats both shot_size and camera.move {cur_cam} from {prev_b['id']}."
             )
 
-    # Hook urgency rule
+    # Hook urgency rule (calibrated for Indonesian Charon TTS ~2.46 words/sec, >= 5 words)
     b0 = beats[0]
     b0_dur = b0["end_sec"] - b0["start_sec"]
-    if b0_dur > 3.5:
-        errors.append(f"Hook beat {b0['id']} is {b0_dur:.2f}s (>3.5s). Tighten opening hook for scroll-stopping retention.")
+    if b0_dur > 4.2:
+        errors.append(f"Hook beat {b0['id']} is {b0_dur:.2f}s (>4.2s). Tighten opening hook for scroll-stopping retention.")
 
     return errors
 
@@ -260,10 +307,19 @@ def main() -> None:
 
     out_dir = project_dir / "out"
     out_dir.mkdir(exist_ok=True)
+    beats = timeline["beats"]
+    char_dur = sum(
+        max(0.0, b["end_sec"] - b["start_sec"])
+        for b in beats
+        if b.get("style") == "character-acting"
+    )
+    char_ratio = char_dur / max(0.001, timeline["duration_sec"])
     report = {
         "passed": len(errors) == 0,
-        "styles_used": sorted({b.get("style") for b in timeline["beats"]}),
-        "beat_count": len(timeline["beats"]),
+        "styles_used": sorted({b.get("style") for b in beats}),
+        "single_look": bool(timeline.get("single_look")) or (timeline.get("template_id") in SINGLE_LOOK_TEMPLATES),
+        "character_ratio": round(char_ratio, 3),
+        "beat_count": len(beats),
         "duration_sec": timeline["duration_sec"],
         "old_plans_analyzed": analysis["history_analyzed"] if analysis else 0,
         "novelty_score": analysis["novelty_score"] if analysis else 100,

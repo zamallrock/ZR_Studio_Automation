@@ -8,6 +8,17 @@ import { clamp, EASING, lerp, organicDrift } from './math.js';
 export const DESIGN_W = 1920;
 export const DESIGN_H = 1080;
 
+/** Portrait 9:16 safe-zone margins aligned with zr-motion (AutoVideo.tsx). */
+export const ZR_PORTRAIT_SAFE_ZONE = Object.freeze({
+  top: 215,
+  bottomPad: 540,
+  left: 64,
+  rightPad: 88,
+  captionsBottomPx: 396,
+  watermarkBottomPx: 330,
+  outroClearBottomY: 1090,
+});
+
 export class CameraRig {
   constructor(width = 1080, height = 1920) {
     this.width = width;
@@ -78,26 +89,42 @@ export class CameraRig {
     ctx.translate(-cx - camState.x * depth, -cy - camState.y * depth);
   }
 
-  /** Safe content area bounds avoiding TikTok/Reels/Shorts UI chrome. */
+  /** Safe content area bounds aligned with zr-motion (9:16 active stage 928x1165). */
   getSafeZone() {
     if (this.isPortrait) {
+      const sx = this.width / 1080;
+      const sy = this.height / 1920;
+      const left = Math.round(ZR_PORTRAIT_SAFE_ZONE.left * sx);
+      const right = this.width - Math.round(ZR_PORTRAIT_SAFE_ZONE.rightPad * sx);
+      const top = Math.round(ZR_PORTRAIT_SAFE_ZONE.top * sy);
+      const bottom = this.height - Math.round(ZR_PORTRAIT_SAFE_ZONE.bottomPad * sy);
       return {
-        left: 72,
-        right: this.width - 135,
-        top: 150,
-        bottom: this.height - 340,
-        cx: this.width * 0.5,
-        cy: this.height * 0.44,
-        scale: this.width / 1080,
+        left,
+        right,
+        top,
+        bottom,
+        width: right - left,
+        height: bottom - top,
+        cx: (left + right) * 0.5,
+        cy: (top + bottom) * 0.5,
+        outroBottom: Math.round(ZR_PORTRAIT_SAFE_ZONE.outroClearBottomY * sy),
+        scale: sx,
       };
     }
+    const left = 96;
+    const right = this.width - 96;
+    const top = 72;
+    const bottom = this.height - 110;
     return {
-      left: 96,
-      right: this.width - 96,
-      top: 72,
-      bottom: this.height - 110,
+      left,
+      right,
+      top,
+      bottom,
+      width: right - left,
+      height: bottom - top,
       cx: this.width * 0.5,
       cy: this.height * 0.5,
+      outroBottom: bottom,
       scale: this.width / 1920,
     };
   }

@@ -27,7 +27,7 @@ Aturan pemisahan:
 3. **Quality gate wajib (copy/hook lint + 0 black frames & 0 freeze frames):**
    - Jalankan `python tools/quality_gate.py --mode <motion|animation> --copy-only` sebelum VO untuk mengecek judul (`<= 40` ideal mobile / `<= 60` desktop di luar hashtag), teks cover (2-4 kata tanpa duplikasi judul), dan hook Bahasa Indonesia (bebas klise, 8-18 kata).
    - Jalankan `python tools/quality_gate.py --mode <motion|animation>` sebelum publikasi.
-   - Cek resolusi `1080x1920`, `24-60 fps`, durasi `15-59.5` detik, ukuran `<= 150 MB`, bitrate & warna `bt709`, volume audio `>= -42 dB`, `0` black frame (`blackdetect`), `0` freeze frame (`max_freeze_sec: 2.5s`), serta hasil `copy_lint`.
+   - Cek resolusi `1080x1920`, `24-60 fps`, durasi `15-59.5` detik, ukuran `<= 150 MB`, bitrate & warna `bt709`, volume audio `>= -42 dB`, **true peak audio `<= -1.0 dBTP`**, `0` black frame (`blackdetect`), `0` freeze frame (`max_freeze_sec: 2.5s`), serta hasil `copy_lint`. Kegagalan otomatis dicatat ke `out/<mode>/failure_log.jsonl`.
 4. **Evaluasi & riset mingguan opsional (manual, tanpa API key):**
    - `python tools/eval_retention.py retention.csv --transcript <file.srt|words.json|motion_episode.json>` (jendela hook Shorts default `5.0s`).
    - `python tools/research_outliers.py collected.json --min 2.0 --max-duration 65` (ranking outlier terhadap median channel).
