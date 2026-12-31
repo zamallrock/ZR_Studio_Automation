@@ -19,7 +19,7 @@ export interface SceneCaptionsProps {
   accentColor?: string;
   /** Optional scene length when mounted inside a transitioning <Sequence> */
   sceneDurationFrames?: number;
-  /** Bottom offset in px (default: 106 for 2:3; use 396 for 9:16 Safe-Zone) */
+  /** Bottom offset in px (default: 396 for 9:16 Safe-Zone; pass 106 for standalone 2:3) */
   bottomPx?: number;
   /** Left/right horizontal padding inside safe zone */
   paddingLeftPx?: number;
@@ -128,7 +128,7 @@ export const SceneCaptions: React.FC<SceneCaptionsProps> = ({
   lines,
   accentColor = "#C084FC",
   sceneDurationFrames,
-  bottomPx = 106,
+  bottomPx = 396,
   paddingLeftPx = 52,
   paddingRightPx = 52,
   maxWidthPx = 920,

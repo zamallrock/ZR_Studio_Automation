@@ -4,6 +4,7 @@
  */
 
 import { clamp, EASING, lerp, seededRnd, spring, SPRING_PRESETS } from './math.js';
+import { ZR_PORTRAIT_SAFE_ZONE } from './camera.js';
 import { colorWithAlpha, drawHalftoneOverlay } from './lighting.js';
 import { drawRoughArrow, drawRoughEllipse, drawRoughLine, drawRoughRect } from './rough.js';
 
@@ -55,6 +56,7 @@ export function drawRoomStage(ctx, w, h, tSec, opts = {}) {
     skyTop = '#25396e',
     skyBot = '#e89068',
     sunGlow = '#ffd29d',
+    furnished = false,
   } = opts;
 
   ctx.save();
@@ -90,6 +92,40 @@ export function drawRoomStage(ctx, w, h, tSec, opts = {}) {
   // Baseboard
   ctx.fillStyle = 'rgba(255,255,255,0.06)';
   ctx.fillRect(0, horizonY - 8, w, 8);
+
+  if (furnished) {
+    // Cozy floor rug
+    ctx.fillStyle = '#31204f';
+    ctx.strokeStyle = '#690aae';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.ellipse(w * 0.5, horizonY + 130, w * 0.34, 42, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(192, 132, 252, 0.35)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.ellipse(w * 0.5, horizonY + 130, w * 0.28, 30, 0, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Framed wall poster on left wall
+    drawRoundedBox(ctx, w * 0.14, h * 0.23, 128, 164, 10, { fill: '#1e1b4b', stroke: '#0f172a', lineWidth: 5 });
+    ctx.fillStyle = '#9635da';
+    ctx.beginPath();
+    ctx.arc(w * 0.14 + 64, h * 0.23 + 70, 32, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#22d3ee';
+    ctx.fillRect(w * 0.14 + 28, h * 0.23 + 120, 72, 10);
+    ctx.fillStyle = 'rgba(248,250,252,0.5)';
+    ctx.fillRect(w * 0.14 + 40, h * 0.23 + 138, 48, 7);
+
+    // Subtle violet ambient baseboard strip
+    const glow = ctx.createLinearGradient(0, horizonY - 24, 0, horizonY + 8);
+    glow.addColorStop(0, 'rgba(150, 53, 218, 0)');
+    glow.addColorStop(1, 'rgba(150, 53, 218, 0.28)');
+    ctx.fillStyle = glow;
+    ctx.fillRect(0, horizonY - 24, w, 32);
+  }
 
   // Practical lit window with warm dusk sky & rays
   if (windowRect) {
@@ -129,6 +165,27 @@ export function drawRoomStage(ctx, w, h, tSec, opts = {}) {
     ctx.lineTo(wr.x - 240, h);
     ctx.closePath();
     ctx.fill();
+
+    if (furnished) {
+      // Draped curtains framing the window
+      ctx.fillStyle = '#3b2459';
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.roundRect(wr.x - 26, wr.y - 14, 42, wr.h + 44, [6, 6, 18, 6]);
+      ctx.fill();
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.roundRect(wr.x + wr.w - 16, wr.y - 14, 42, wr.h + 44, [6, 6, 6, 18]);
+      ctx.fill();
+      ctx.stroke();
+      ctx.strokeStyle = '#1f2937';
+      ctx.lineWidth = 7;
+      ctx.beginPath();
+      ctx.moveTo(wr.x - 38, wr.y - 16);
+      ctx.lineTo(wr.x + wr.w + 38, wr.y - 16);
+      ctx.stroke();
+    }
   }
 
   // Hanging pendant lamp swaying subtly with tSec
@@ -467,8 +524,8 @@ export function drawDocumentaryStage(ctx, w, h, tSec, opts = {}) {
     const isPortrait = h > w;
     ctx.font = '700 18px "JetBrains Mono", "Courier New", monospace';
     const tw = ctx.measureText(label).width;
-    const tagX = isPortrait ? 72 : mPadX + 18;
-    const tagY = isPortrait ? 156 : barH + 34;
+    const tagX = isPortrait ? ZR_PORTRAIT_SAFE_ZONE.left : mPadX + 18;
+    const tagY = isPortrait ? ZR_PORTRAIT_SAFE_ZONE.top : barH + 34;
     drawRoundedBox(ctx, tagX, tagY, tw + 26, 32, 4, {
       fill: 'rgba(12, 14, 18, 0.78)',
       stroke: colorWithAlpha(accent, 0.65),
@@ -494,8 +551,8 @@ export function drawDocumentaryLowerThird(ctx, w, h, title, subtitle = '', progr
 
   const isPortrait = h > w;
   const {
-    x = isPortrait ? 72 : 96,
-    y = isPortrait ? h - 430 : h - 230,
+    x = isPortrait ? ZR_PORTRAIT_SAFE_ZONE.left : 96,
+    y = isPortrait ? h - ZR_PORTRAIT_SAFE_ZONE.bottomPad - 96 : h - 230,
     accent = '#e2a84b',
     bg = 'rgba(12, 14, 18, 0.86)',
     titleColor = '#f3ead8',
@@ -515,7 +572,7 @@ export function drawDocumentaryLowerThird(ctx, w, h, title, subtitle = '', progr
   ctx.font = subFont;
   const subW = subtitle ? ctx.measureText(subtitle).width : 0;
 
-  const maxCardW = w - x - (isPortrait ? 140 : 120);
+  const maxCardW = w - x - (isPortrait ? ZR_PORTRAIT_SAFE_ZONE.rightPad : 120);
   const cardW = Math.min(maxCardW, Math.max(280, Math.max(titleW, subW) + 54));
   const cardH = subtitle ? 96 : 64;
 
@@ -580,35 +637,70 @@ export function drawDeskProp(ctx, x, y, w, h, floorY, opts = {}) {
 
 /** Draw handheld glowing phone prop (attaches cleanly to `handPos`!). */
 export function drawPhoneProp(ctx, x, y, scale = 1, angleRad = 0, opts = {}) {
-  const { screenColor = '#38bdf8', notifCount = 0, glow = true } = opts;
+  const { screenColor = '#38bdf8', notifCount = 0, glow = true, scrollT = null } = opts;
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate(angleRad);
   ctx.scale(scale, scale);
 
   if (glow) {
-    const g = ctx.createRadialGradient(0, -18, 4, 0, -18, 65);
-    g.addColorStop(0, colorWithAlpha(screenColor, 0.35));
+    const g = ctx.createRadialGradient(0, -18, 4, 0, -18, 68);
+    g.addColorStop(0, colorWithAlpha(screenColor, 0.38));
     g.addColorStop(1, colorWithAlpha(screenColor, 0));
     ctx.fillStyle = g;
     ctx.beginPath();
-    ctx.arc(0, -18, 65, 0, Math.PI * 2);
+    ctx.arc(0, -18, 68, 0, Math.PI * 2);
     ctx.fill();
   }
 
-  drawRoundedBox(ctx, -16, -34, 32, 56, 6, { fill: '#0f172a', stroke: '#475569', lineWidth: 2 });
-  drawRoundedBox(ctx, -13, -29, 26, 44, 3, { fill: screenColor });
+  drawRoundedBox(ctx, -17, -35, 34, 58, 7, { fill: '#0f172a', stroke: '#020617', lineWidth: 3 });
+  drawRoundedBox(ctx, -13, -30, 26, 46, 3, { fill: scrollT !== null ? '#0b1224' : screenColor });
+
+  // Animated scrolling feed bars inside screen when scrollT is provided
+  if (scrollT !== null) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.roundRect(-13, -30, 26, 46, 3);
+    ctx.clip();
+    const feedColors = ['#a855f7', '#38bdf8', '#fb7185', '#fbbf24'];
+    const shift = (scrollT * 34) % 24;
+    for (let i = -1; i < 4; i++) {
+      const fy = -26 + i * 24 - shift;
+      ctx.fillStyle = feedColors[(i + 4) % feedColors.length];
+      ctx.beginPath();
+      ctx.roundRect(-10, fy, 20, 14, 3);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,0.6)';
+      ctx.fillRect(-10, fy + 16, 14, 3);
+    }
+    ctx.restore();
+  }
 
   if (notifCount > 0) {
+    const pulse = scrollT !== null ? 1 + Math.sin(scrollT * 10) * 0.14 : 1;
+    ctx.save();
+    ctx.translate(14, -30);
+    ctx.scale(pulse, pulse);
+    if (scrollT !== null) {
+      ctx.strokeStyle = 'rgba(239, 68, 68, 0.55)';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(0, 0, 13 + Math.sin(scrollT * 8) * 3, 0, Math.PI * 2);
+      ctx.stroke();
+    }
     ctx.fillStyle = '#ef4444';
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.arc(14, -30, 10, 0, Math.PI * 2);
+    ctx.arc(0, 0, 10, 0, Math.PI * 2);
     ctx.fill();
+    ctx.stroke();
     ctx.fillStyle = '#ffffff';
     ctx.font = 'bold 12px Inter, system-ui, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(String(notifCount), 14, -29.5);
+    ctx.fillText(String(notifCount), 0, 0.5);
+    ctx.restore();
   }
   ctx.restore();
 }
@@ -1161,7 +1253,7 @@ export function drawCaptions(ctx, w, h, phrase, opts = {}) {
   });
 
   const contentW = items.reduce((sum, it) => sum + it.boxW, 0) + wordGap * Math.max(0, items.length - 1);
-  const pillW = Math.min(w - 84, contentW + padX * 2);
+  const pillW = Math.min(isPortrait ? 920 : w - 84, contentW + padX * 2);
   const pillH = fontSize + tokPadY * 2 + padY * 2;
   const pillX = (w - pillW) * 0.5;
   const pillY = h - bottomPx - pillH;
@@ -1357,5 +1449,363 @@ export function drawOutroOverlay(ctx, w, h, localT, duration, cfg = {}) {
   }
 
   ctx.restore();
+  ctx.restore();
+}
+
+// ============================================================================
+// SINGLE-LOOK STYLE HELPERS
+// Presets: `boil-line`, `cut-paper`, `tool-reel-host`
+// ============================================================================
+
+/** Ruled notebook backdrop with 8 fps quantized boil-line wobble. */
+export function drawBoilLineBackdrop(ctx, w, h, tSec, opts = {}) {
+  const {
+    paper = '#fbf7ec',
+    lineColor = 'rgba(143, 201, 232, 0.42)',
+    marginColor = 'rgba(240, 112, 90, 0.42)',
+    spacing = 58,
+    seed = 71,
+  } = opts;
+  const boilStep = Math.floor(tSec * 8);
+  const boilSeed = seed + boilStep * 19;
+
+  ctx.save();
+  ctx.fillStyle = paper;
+  ctx.fillRect(0, 0, w, h);
+
+  // Horizontal ruled lines with subtle 8 fps jitter
+  for (let y = 140; y < h - 80; y += spacing) {
+    drawRoughLine(ctx, 48, y, w - 48, y, {
+      stroke: lineColor,
+      lineWidth: 2,
+      roughness: 0.9,
+      seed: boilSeed + y,
+      passes: 1,
+    });
+  }
+
+  // Vertical left margin rule
+  drawRoughLine(ctx, 118, 60, 118, h - 60, {
+    stroke: marginColor,
+    lineWidth: 3,
+    roughness: 1.0,
+    seed: boilSeed + 999,
+    passes: 1,
+  });
+
+  // Subtle corner doodle marks
+  drawRoughEllipse(ctx, w - 110, 150, 44, 44, {
+    stroke: 'rgba(240, 112, 90, 0.35)',
+    lineWidth: 2.5,
+    roughness: 1.5,
+    seed: boilSeed + 311,
+  });
+  ctx.restore();
+}
+
+/** Closed/open shape with offset flat marker fill under quantized 8 fps ink passes. */
+export function drawBoilShape(ctx, points, tSec, opts = {}) {
+  if (!Array.isArray(points) || points.length < 2) return;
+  const {
+    fill = null,
+    stroke = '#26242b',
+    lineWidth = 4,
+    offsetX = 7,
+    offsetY = 7,
+    roughness = 1.8,
+    seed = 43,
+    closed = true,
+  } = opts;
+  const boilSeed = seed + Math.floor(tSec * 8) * 19;
+
+  ctx.save();
+  if (fill && points.length >= 3) {
+    ctx.fillStyle = fill;
+    ctx.beginPath();
+    points.forEach((pt, idx) => {
+      const px = pt.x + offsetX;
+      const py = pt.y + offsetY;
+      if (idx === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    });
+    if (closed) ctx.closePath();
+    ctx.fill();
+  }
+  const pathPts = closed ? [...points, points[0]] : points;
+  drawRoughPath(ctx, pathPts, {
+    stroke,
+    lineWidth,
+    roughness,
+    seed: boilSeed,
+    passes: 3,
+  });
+  ctx.restore();
+}
+
+/** Layered matte cut-paper backdrop with irregular bands, hard drop shadows, and grain. */
+export function drawCutPaperBackdrop(ctx, w, h, tSec, opts = {}) {
+  const {
+    sky = '#f3dfbf',
+    bands = ['#e9a36b', '#c66d52', '#7c3b3f'],
+    seed = 55,
+  } = opts;
+  ctx.save();
+  ctx.fillStyle = sky;
+  ctx.fillRect(0, 0, w, h);
+
+  // Scissor-cut paper sun orb
+  drawCutPaperCard(ctx, w * 0.68, h * 0.14, 150, 150, {
+    fill: '#f2b33d',
+    seed: seed + 12,
+    jitter: 7,
+    shadowOffset: 8,
+  });
+
+  // Horizontal layered hills sliding gently with tSec
+  const baseYs = [h * 0.56, h * 0.67, h * 0.78];
+  bands.forEach((color, idx) => {
+    const baseY = baseYs[idx] ?? (h * (0.56 + idx * 0.11));
+    const sway = Math.sin(tSec * 0.4 + idx * 1.4) * 6;
+    const drawBand = (ox, oy, fillStyle) => {
+      ctx.beginPath();
+      ctx.moveTo(-20 + ox, h + 20 + oy);
+      const segs = 10;
+      for (let i = 0; i <= segs; i++) {
+        const px = (i / segs) * (w + 40) - 20;
+        const wave = Math.sin(i * 0.9 + idx * 2.1) * (24 - idx * 4);
+        const rag = (seededRnd(seed + idx * 31, i) - 0.5) * 14;
+        ctx.lineTo(px + ox, baseY + wave + rag + sway + oy);
+      }
+      ctx.lineTo(w + 20 + ox, h + 20 + oy);
+      ctx.closePath();
+      ctx.fillStyle = fillStyle;
+      ctx.fill();
+    };
+    drawBand(0, -10, 'rgba(35, 24, 24, 0.20)');
+    drawBand(0, 0, color);
+  });
+
+  // Subtle deterministic paper fibre grain specks
+  ctx.fillStyle = 'rgba(38, 26, 20, 0.08)';
+  for (let i = 0; i < 65; i++) {
+    const gx = seededRnd(seed + 401, i * 2) * w;
+    const gy = seededRnd(seed + 401, i * 2 + 1) * h;
+    ctx.fillRect(gx, gy, 2.5, 2.5);
+  }
+  ctx.restore();
+}
+
+/** Scissor-cut slightly irregular card with hard directional shadow and optional tape. */
+export function drawCutPaperCard(ctx, x, y, w, h, opts = {}) {
+  const {
+    fill = '#fbf5eb',
+    stroke = null,
+    lineWidth = 0,
+    seed = 29,
+    jitter = 4.5,
+    shadowOffset = 9,
+    shadowColor = 'rgba(26, 20, 18, 0.28)',
+    tape = false,
+  } = opts;
+  const pts = [
+    { x: x + (seededRnd(seed, 0) - 0.5) * jitter, y: y + (seededRnd(seed, 1) - 0.5) * jitter },
+    { x: x + w * 0.5, y: y + (seededRnd(seed, 2) - 0.5) * jitter },
+    { x: x + w + (seededRnd(seed, 3) - 0.5) * jitter, y: y + (seededRnd(seed, 4) - 0.5) * jitter },
+    { x: x + w + (seededRnd(seed, 5) - 0.5) * jitter, y: y + h * 0.5 },
+    { x: x + w + (seededRnd(seed, 6) - 0.5) * jitter, y: y + h + (seededRnd(seed, 7) - 0.5) * jitter },
+    { x: x + w * 0.5, y: y + h + (seededRnd(seed, 8) - 0.5) * jitter },
+    { x: x + (seededRnd(seed, 9) - 0.5) * jitter, y: y + h + (seededRnd(seed, 10) - 0.5) * jitter },
+    { x: x + (seededRnd(seed, 11) - 0.5) * jitter, y: y + h * 0.5 },
+  ];
+  const trace = (ox, oy) => {
+    ctx.beginPath();
+    pts.forEach((p, idx) => {
+      if (idx === 0) ctx.moveTo(p.x + ox, p.y + oy);
+      else ctx.lineTo(p.x + ox, p.y + oy);
+    });
+    ctx.closePath();
+  };
+
+  ctx.save();
+  trace(shadowOffset, shadowOffset + 2);
+  ctx.fillStyle = shadowColor;
+  ctx.fill();
+
+  trace(0, 0);
+  ctx.fillStyle = fill;
+  ctx.fill();
+  if (stroke && lineWidth > 0) {
+    ctx.strokeStyle = stroke;
+    ctx.lineWidth = lineWidth;
+    ctx.stroke();
+  }
+
+  if (tape) {
+    ctx.save();
+    ctx.translate(x + w * 0.5, y - 4);
+    ctx.rotate(-0.08);
+    ctx.fillStyle = 'rgba(255, 248, 220, 0.72)';
+    ctx.fillRect(-38, -11, 76, 22);
+    ctx.restore();
+  }
+  ctx.restore();
+}
+
+/** Tool-reel host backdrop with drifting '+' grid, lower floor band, and safe-zone step bar. */
+export function drawToolReelStage(
+  ctx,
+  w,
+  h,
+  tSec,
+  { bg = '#151226', floor = '#0d0a1a', accent = '#9635da', stepIndex = 0, totalSteps = 4, label = '' } = {}
+) {
+  ctx.save();
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, w, h);
+
+  // Subtle drifting plus-sign grid pattern
+  const driftX = (tSec * 14) % 92;
+  const driftY = (tSec * 9) % 92;
+  ctx.strokeStyle = 'rgba(216, 180, 254, 0.11)';
+  ctx.lineWidth = 3;
+  ctx.lineCap = 'round';
+  for (let gx = -92; gx < w + 92; gx += 92) {
+    for (let gy = -92; gy < h * 0.72; gy += 92) {
+      const px = gx + driftX;
+      const py = gy + driftY;
+      ctx.beginPath();
+      ctx.moveTo(px - 7, py);
+      ctx.lineTo(px + 7, py);
+      ctx.moveTo(px, py - 7);
+      ctx.lineTo(px, py + 7);
+      ctx.stroke();
+    }
+  }
+
+  // Lower floor band where cards/host anchor
+  ctx.fillStyle = floor;
+  ctx.fillRect(0, h * 0.70, w, h * 0.30);
+  ctx.fillStyle = colorWithAlpha(accent, 0.45);
+  ctx.fillRect(0, h * 0.70, w, 4);
+
+  // Safe-zone top segmented progress bar aligned with zr-motion (portrait y=215px, left=64px, right=88px)
+  const isPortrait = h > w;
+  const barY = isPortrait ? ZR_PORTRAIT_SAFE_ZONE.top : 54;
+  const barLeft = isPortrait ? ZR_PORTRAIT_SAFE_ZONE.left : 64;
+  const barRight = isPortrait ? ZR_PORTRAIT_SAFE_ZONE.rightPad : 64;
+  const count = Math.max(1, totalSteps);
+  const gap = 12;
+  const segW = (w - barLeft - barRight - gap * (count - 1)) / count;
+  for (let i = 0; i < count; i++) {
+    const sx = barLeft + i * (segW + gap);
+    const active = i <= stepIndex;
+    ctx.fillStyle = active ? accent : 'rgba(248, 250, 252, 0.16)';
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.roundRect(sx, barY, segW, 12, 6);
+    ctx.fill();
+    ctx.stroke();
+  }
+
+  if (label) {
+    ctx.font = '800 20px "Plus Jakarta Sans", Inter, system-ui, sans-serif';
+    const text = String(label).toUpperCase();
+    const pw = Math.max(116, ctx.measureText(text).width + 32);
+    drawRoundedBox(ctx, barLeft, barY + 26, pw, 36, 18, {
+      fill: 'rgba(10, 6, 22, 0.85)',
+      stroke: accent,
+      lineWidth: 2,
+    });
+    ctx.fillStyle = '#f8fafc';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(text, barLeft + pw * 0.5, barY + 45);
+  }
+  ctx.restore();
+}
+
+/** Numbered tool/tip card with 6px ink border, hard 12px drop shadow, and optional inner visual. */
+export function drawNumberedToolCard(
+  ctx,
+  x,
+  y,
+  w,
+  h,
+  {
+    number = '01',
+    title = '',
+    subtitle = '',
+    accent = '#c084fc',
+    bg = '#1a1530',
+    ink = '#0f172a',
+    textColor = '#f8fafc',
+    mutedColor = 'rgba(226, 232, 240, 0.78)',
+    progress = 1,
+    drawVisual = null,
+  } = {}
+) {
+  const p = clamp(progress, 0, 1);
+  if (p <= 0.02) return;
+  const pop = spring(p * 0.75, SPRING_PRESETS.snappy);
+  const scale = lerp(0.88, 1.0, pop);
+
+  ctx.save();
+  ctx.translate(x + w * 0.5, y + h * 0.5);
+  ctx.scale(scale, scale);
+  ctx.globalAlpha = clamp(p * 2.5, 0, 1);
+
+  const rx = -w * 0.5;
+  const ry = -h * 0.5;
+
+  // Hard 12px ink offset shadow
+  ctx.fillStyle = ink;
+  ctx.beginPath();
+  ctx.roundRect(rx + 10, ry + 12, w, h, 24);
+  ctx.fill();
+
+  // Main card face
+  ctx.fillStyle = bg;
+  ctx.strokeStyle = ink;
+  ctx.lineWidth = 6;
+  ctx.beginPath();
+  ctx.roundRect(rx, ry, w, h, 24);
+  ctx.fill();
+  ctx.stroke();
+
+  // Top accent trim
+  ctx.fillStyle = accent;
+  ctx.beginPath();
+  ctx.roundRect(rx + 18, ry + 16, 68, 42, 12);
+  ctx.fill();
+  ctx.strokeStyle = ink;
+  ctx.lineWidth = 3;
+  ctx.stroke();
+
+  ctx.font = '800 22px "Bricolage Grotesque", Inter, system-ui, sans-serif';
+  ctx.fillStyle = '#0f172a';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(String(number), rx + 52, ry + 38);
+
+  // Title & 1-line subtitle
+  ctx.textAlign = 'left';
+  const textX = rx + 104;
+  const textMaxW = w - 128;
+  ctx.font = '800 32px "Bricolage Grotesque", Inter, system-ui, sans-serif';
+  ctx.fillStyle = textColor;
+  ctx.fillText(String(title), textX, ry + 38, textMaxW);
+
+  if (subtitle) {
+    ctx.font = '600 22px "Plus Jakarta Sans", Inter, system-ui, sans-serif';
+    ctx.fillStyle = mutedColor;
+    ctx.fillText(String(subtitle), rx + 24, ry + 86, w - 48);
+  }
+
+  if (typeof drawVisual === 'function') {
+    const vy = subtitle ? ry + 114 : ry + 78;
+    const vh = Math.max(24, h - (vy - ry) - 18);
+    drawVisual(ctx, rx + 20, vy, w - 40, vh);
+  }
   ctx.restore();
 }

@@ -7,18 +7,24 @@
     "default_svg": "./zr_engine/public/credit/badge-zamallrock-glass.svg",
     "dark_png": "./zr_engine/public/credit/badge-zamallrock-dark.png",
     "light_png": "./zr_engine/public/credit/badge-zamallrock-light.png",
-    "vertical_width_px": 180,
+    "vertical_width_px": 210,
     "horizontal_width_px": 190,
-    "opacity": 0.9,
-    "position_vertical": "bottom-center (bottom: 24px)",
+    "opacity": 0.96,
+    "position_vertical": "bottom-center (bottom: 330px on 9:16 Safe-Zone)",
     "position_horizontal": "bottom-right (bottom: 24px, right: 44px)",
-    "note": "Compact and unobtrusive (visible pill ~155x42px on 1080x1620), clearly legible to the eye without looking oversized."
+    "note": "Compact and unobtrusive (210px glass pill at bottom: 330px on 1080x1920 9:16 Safe-Zone), clearly legible above platform UI without looking oversized."
   },
   "default_video_format": {
-    "aspect_ratio": "2:3",
+    "aspect_ratio": "9:16",
     "width": 1080,
-    "height": 1620,
-    "orientation": "vertical"
+    "height": 1920,
+    "orientation": "vertical",
+    "safe_zone": {
+      "top": 215,
+      "bottom": 540,
+      "left": 64,
+      "right": 88
+    }
   },
   "multi_api_fallback": {
     "env_vars": [

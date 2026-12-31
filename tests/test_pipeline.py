@@ -783,6 +783,16 @@ class MediaIntegrationTests(unittest.TestCase):
             self.assertIn("audio_bitrate_kbps", rep)
             self.assertIn("pix_fmt", rep)
             self.assertIn("color_space", rep)
+            self.assertIn("integrated_lufs", rep)
+            self.assertIn("true_peak_dbtp", rep)
+            self.assertIsNotNone(rep["true_peak_dbtp"])
+            self.assertLessEqual(rep["true_peak_dbtp"], -1.0)
+
+            # Hot clipping sine (ffmpeg sine defaults to 0.125 amplitude, so volume=8.0 hits ~0 dBTP)
+            loud_mp4 = td_p / "loud.mp4"
+            self._gen_mp4(loud_mp4, "testsrc2=size=270x480:rate=30:duration=16", 16.0, audio_amp=8.0)
+            with self.assertRaisesRegex(RuntimeError, "True peak audio"):
+                quality_gate.verify_video(loud_mp4, report, max_freeze_sec=2.5, max_true_peak_dbtp=-1.0)
 
             # Black flash (0.3s black then moving)
             black_mp4 = td_p / "black.mp4"
@@ -1070,6 +1080,69 @@ class MediaIntegrationTests(unittest.TestCase):
         studio_src = (ROOT / ".agents" / "skills" / "zr-animation" / "engine" / "studio.html").read_text(encoding="utf-8")
         self.assertIn("drawOutroOverlay", studio_src)
 
+        # Verify ZR Animation bug fixes (no ElevenLabs legacy, CDP fail-fast/PNG, output_format, caption clamp)
+        starter_beats = (ROOT / ".agents" / "skills" / "zr-animation" / "templates" / "starter-project" / "beats.json").read_text(encoding="utf-8")
+        self.assertNotIn("eleven_multilingual_v2", starter_beats)
+        self.assertIn('"outro_tail_sec"', starter_beats)
+        cdp_src = (ROOT / ".agents" / "skills" / "zr-animation" / "scripts" / "_cdp_bridge.mjs").read_text(encoding="utf-8")
+        self.assertIn("Runtime.exceptionThrown", cdp_src)
+        self.assertIn("image/png", cdp_src)
+        rv_src = (ROOT / ".agents" / "skills" / "zr-animation" / "scripts" / "render_video.py").read_text(encoding="utf-8")
+        self.assertNotIn("export_format", rv_src)
+        self.assertIn("output_format", rv_src)
+        sync_src = (ROOT / ".agents" / "skills" / "zr-animation" / "engine" / "core" / "sync.js").read_text(encoding="utf-8")
+        self.assertIn("nextChunk[0].start - 0.02", sync_src)
+
+        # Verify ZR Cartoon Storytelling v2 upgrades (rig2d, comic props, and audit gate)
+        rig_src = (ROOT / ".agents" / "skills" / "zr-animation" / "engine" / "core" / "rig2d.js").read_text(encoding="utf-8")
+        for needle in (
+            "export function blendPose",
+            "zr_hoodie",
+            "torsoAngle",
+            "kangaroo pocket",
+            "Ribbed bottom waistband hem",
+            "zoned_out",
+            "relieved",
+            "panicked",
+            "talkAmp",
+        ):
+            self.assertIn(needle, rig_src)
+        self.assertNotIn("ctx.roundRect(bx - bw * 0.5", rig_src)
+        self.assertIn("shoulder cap patch", rig_src)
+        self.assertIn("Ribbed hoodie sleeve cuff", rig_src)
+        thumb_src = (ROOT / "zr_engine" / "src" / "animation" / "AutoAnimationThumbnail.tsx").read_text(encoding="utf-8")
+        self.assertNotIn('<rect x="196" y="242" width="108" height="122" rx="34"', thumb_src)
+        self.assertIn("Seamless shoulder blend caps", thumb_src)
+        self.assertIn("Ribbed wrist cuffs", thumb_src)
+        props_src = (ROOT / ".agents" / "skills" / "zr-animation" / "engine" / "core" / "props.js").read_text(encoding="utf-8")
+        for needle in (
+            "export function drawComicBurst",
+            "export function drawSweatDrop",
+            "export function drawSpeedLines",
+            "export function drawNotifFlood",
+            "export function drawCartoonBrain",
+            "export function drawWallClockProp",
+            "export function drawComicPanelCutaway",
+        ):
+            self.assertIn(needle, props_src)
+
+        cartoon_tl = {
+            "template_id": "zr-cartoon",
+            "duration_sec": 20.0,
+            "beats": [
+                {"id": "B1", "style": "character-acting", "shot_size": "medium", "camera": {"move": "push_in"}, "start_sec": 0.0, "end_sec": 3.4, "comprehension_goal": "g1", "visual_metaphor": "m1", "sub_events": [1]},
+                {"id": "B2", "style": "character-acting", "shot_size": "close_up", "camera": {"move": "pan_right"}, "start_sec": 3.4, "end_sec": 9.6, "comprehension_goal": "g2", "visual_metaphor": "m2", "sub_events": [1, 2, 3]},
+                {"id": "B3", "style": "character-acting", "shot_size": "wide", "camera": {"move": "pull_out"}, "start_sec": 9.6, "end_sec": 15.8, "comprehension_goal": "g3", "visual_metaphor": "m3", "sub_events": [1, 2, 3]},
+                {"id": "B4", "style": "character-acting", "shot_size": "medium", "camera": {"move": "pan_left"}, "start_sec": 15.8, "end_sec": 20.0, "comprehension_goal": "g4", "visual_metaphor": "m4", "sub_events": [1, 2]},
+            ],
+        }
+        self.assertEqual(plan_mod.audit_timeline(cartoon_tl), [])
+
+        stale_tl = json.loads(json.dumps(cartoon_tl))
+        stale_tl["beats"][1]["sub_events"] = [1]  # 6.2s beat with only 1 sub_event must fail
+        stale_errs = plan_mod.audit_timeline(stale_tl)
+        self.assertTrue(any("sub_events" in e and "B2" in e for e in stale_errs), stale_errs)
+
         # Verify sfx_studio.py uses studio MP3s and pads master_audio.wav to timeline duration_sec
         with tempfile.TemporaryDirectory() as td:
             proj = Path(td)
@@ -1097,6 +1170,238 @@ class MediaIntegrationTests(unittest.TestCase):
             self.assertEqual(sources.get("outro_stinger"), "studio:outro-stinger.mp3")
             master_dur = build_voiceover.get_audio_duration(proj / "master_audio.wav")
             self.assertAlmostEqual(master_dur, 16.85, delta=0.15)
+
+    def test_animation_v3_js_runtime_single_look_and_failure_log(self):
+        # 1) Failure log reference doc
+        flog = ROOT / ".agents" / "skills" / "zr-animation" / "references" / "failure-log.md"
+        self.assertTrue(flog.is_file())
+        self.assertIn("true peak", flog.read_text(encoding="utf-8").lower())
+
+        # 2) JS ESM runtime check: camera safe-zone, mouthTrack, WordClock, samplePoseTrack, clampCharacterPosition, drawHostCorner, exports
+        core_dir = ROOT / ".agents" / "skills" / "zr-animation" / "engine" / "core"
+        node_script = f"""
+import assert from 'node:assert/strict';
+import {{ pathToFileURL }} from 'node:url';
+const base = {json.dumps(str(core_dir))};
+const cameraMod = await import(pathToFileURL(base + '/camera.js').href);
+const syncMod = await import(pathToFileURL(base + '/sync.js').href);
+const rigMod = await import(pathToFileURL(base + '/rig2d.js').href);
+const propsMod = await import(pathToFileURL(base + '/props.js').href);
+const stylesMod = await import(pathToFileURL(base + '/styles.js').href);
+
+assert.deepEqual(cameraMod.ZR_PORTRAIT_SAFE_ZONE, {{
+  top: 215,
+  bottomPad: 540,
+  left: 64,
+  rightPad: 88,
+  captionsBottomPx: 396,
+  watermarkBottomPx: 330,
+  outroClearBottomY: 1090,
+}});
+const sz = new cameraMod.CameraRig(1080, 1920).getSafeZone();
+assert.equal(sz.left, 64);
+assert.equal(sz.right, 992);
+assert.equal(sz.top, 215);
+assert.equal(sz.bottom, 1380);
+assert.equal(sz.width, 928);
+assert.equal(sz.height, 1165);
+assert.equal(sz.cx, 528);
+assert.equal(sz.cy, 797.5);
+assert.equal(sz.outroBottom, 1090);
+assert.equal(sz.scale, 1);
+
+const words = [
+  {{ word: 'A', start: 0.0, end: 0.03, beat_id: 'B1' }},
+  {{ word: 'Snooze', start: 0.12, end: 0.55, beat_id: 'B1' }},
+  {{ word: 'lima', start: 0.56, end: 0.85, beat_id: 'B1' }},
+  {{ word: 'menit', start: 0.87, end: 1.15, beat_id: 'B1' }},
+  {{ word: 'bikin', start: 1.35, end: 1.65, beat_id: 'B1' }},
+];
+const track = syncMod.buildMouthTrack(words, 30, 2.0, 2);
+assert.equal(track.length, 60);
+assert.deepEqual(syncMod.validateMouthTrack(track, 2), []);
+
+const wc = new syncMod.WordClock({{ fps: 30, duration_sec: 2.0, beats: [] }}, words);
+for (let f = 0; f < 60; f++) {{
+  const ws = wc.getActiveWordState(f);
+  assert.ok([0, 1, 2].includes(ws.mouthLevel), 'bad mouthLevel at ' + f);
+}}
+assert.equal(wc.getMouthLevel(58), 0);
+
+const keys = [
+  {{ t: 0.0, pose: 'phone_scroll' }},
+  {{ t: 0.5, pose: 'shocked_recoil', ease: 'snappy' }},
+  {{ t: 1.0, pose: {{ lean: -5, headTilt: -3, armR: {{ a: -112, b: -24 }} }}, ease: 'pop' }},
+];
+const p0 = rigMod.samplePoseTrack(keys, -0.2);
+const pm = rigMod.samplePoseTrack(keys, 0.25);
+const p1 = rigMod.samplePoseTrack(keys, 2.0);
+assert.ok(Number.isFinite(p0.lean) && Number.isFinite(pm.lean) && Number.isFinite(p1.lean));
+assert.equal(p0.handR, 'hold_phone');
+assert.equal(p1.lean, -5);
+
+const cl1 = rigMod.clampCharacterPosition(-200, 1800, 90, 260, 1080, 1920);
+assert.equal(cl1.x, 154);
+assert.equal(cl1.y, 1380);
+const cl2 = rigMod.clampCharacterPosition(1500, 50, 90, 260, 1080, 1920);
+assert.equal(cl2.x, 902);
+assert.equal(cl2.y, 345);
+const cl3 = rigMod.clampCharacterPosition(500, 1500, 90, 260, 1080, 1920, {{ bottomMaxY: 1090 }});
+assert.equal(cl3.x, 500);
+assert.equal(cl3.y, 1090);
+
+const grad = {{ addColorStop() {{}} }};
+const mockCtx = new Proxy({{}}, {{
+  get(target, prop) {{
+    if (prop === 'createLinearGradient' || prop === 'createRadialGradient') return () => grad;
+    if (prop === 'measureText') return (t) => ({{ width: String(t || '').length * 10 }});
+    if (prop in target) return target[prop];
+    return () => {{}};
+  }},
+  set(target, prop, value) {{
+    target[prop] = value;
+    return true;
+  }},
+}});
+
+const hostR = rigMod.drawHostCorner(mockCtx, 1080, 1920, 1.0, {{ side: 'right', reactionChip: 'CEK!' }});
+assert.equal(hostR.x + hostR.w, 992);
+assert.equal(hostR.y + hostR.h, 1380);
+const hostL = rigMod.drawHostCorner(mockCtx, 1080, 1920, 1.0, {{ side: 'left', reactionChip: 'NAH!' }});
+assert.equal(hostL.x, 64);
+assert.equal(hostL.y + hostL.h, 1380);
+const hostClamp = rigMod.drawHostCorner(mockCtx, 1080, 1920, 1.0, {{ side: 'right', bottomY: 1650 }});
+assert.equal(hostClamp.y + hostClamp.h, 1380);
+
+// 2b) Two-arm regression check: rotated shoulders, opposite overwhelmed signs, and BOTH arms visited across yaw
+assert.ok(rigMod.ACTED_POSES.overwhelmed.armL.a > 0 && rigMod.ACTED_POSES.overwhelmed.armR.a < 0);
+const gLean = rigMod.computeRigGeometry({{ ...rigMod.ACTED_POSES.desk_slump, x: 540, y: 1200, scale: 1.5, yaw: 0.35 }});
+assert.ok('hipL' in gLean && 'hipR' in gLean && 'torsoAngle' in gLean);
+assert.ok(Math.abs(gLean.shL.y - gLean.shR.y) > 2, 'shoulders must rotate with lean');
+
+for (const [pName, pVal] of Object.entries(rigMod.ACTED_POSES)) {{
+  const base = typeof pVal === 'function' ? pVal(0.6) : pVal;
+  const gp = rigMod.computeRigGeometry({{ ...base, x: 540, y: 1200, scale: 1.4, yaw: 0.35 }});
+  for (const pt of [gp.armL.end, gp.armR.end, gp.legL.end, gp.legR.end]) {{
+    assert.ok(Number.isFinite(pt.x) && Number.isFinite(pt.y), 'non-finite joint in ' + pName);
+  }}
+  assert.ok(Math.hypot(gp.armL.end.x - gp.armR.end.x, gp.armL.end.y - gp.armR.end.y) > 10, 'collapsed arms in ' + pName);
+}}
+
+for (const yawVal of [0.35, 0, -0.35]) {{
+  const poseCheck = {{ ...rigMod.ACTED_POSES.thumbs_up_proud, x: 540, y: 1200, scale: 1.5, yaw: yawVal }};
+  const expected = rigMod.computeRigGeometry(poseCheck);
+  const visitedPts = [];
+  const trackCtx = new Proxy({{}}, {{
+    get(target, prop) {{
+      if (prop === 'createLinearGradient' || prop === 'createRadialGradient') return () => grad;
+      if (prop === 'measureText') return (t) => ({{ width: String(t || '').length * 10 }});
+      if (prop === 'lineTo' || prop === 'moveTo') return (x, y) => {{ visitedPts.push({{ x, y }}); }};
+      if (prop in target) return target[prop];
+      return () => {{}};
+    }},
+    set(target, prop, value) {{
+      target[prop] = value;
+      return true;
+    }},
+  }});
+  rigMod.drawCharacter(trackCtx, poseCheck, rigMod.CHARACTER_LOOKS.zr_hoodie, {{ staticPose: true }});
+  const hitL = visitedPts.some((pt) => Math.hypot(pt.x - expected.armL.end.x, pt.y - expected.armL.end.y) < 1.5);
+  const hitR = visitedPts.some((pt) => Math.hypot(pt.x - expected.armR.end.x, pt.y - expected.armR.end.y) < 1.5);
+  assert.ok(hitL, 'armL missing at yaw=' + yawVal);
+  assert.ok(hitR, 'armR missing at yaw=' + yawVal);
+}}
+
+stylesMod.drawToolReelStage(mockCtx, 1080, 1920, 1.0, {{ stepIndex: 1, totalSteps: 4, label: 'STEP 2' }});
+stylesMod.drawDocumentaryLowerThird(mockCtx, 1080, 1920, 'TITLE', 'SUB', 1.0);
+
+for (const fn of ['drawHostCorner', 'samplePoseTrack', 'clampCharacterPosition']) {{
+  assert.equal(typeof rigMod[fn], 'function', 'missing rig2d.' + fn);
+}}
+for (const fn of ['drawExclamationPop', 'drawConfettiBurst', 'drawImpactSparks']) {{
+  assert.equal(typeof propsMod[fn], 'function', 'missing props.' + fn);
+}}
+for (const fn of [
+  'drawBoilLineBackdrop', 'drawBoilShape', 'drawCutPaperBackdrop',
+  'drawCutPaperCard', 'drawToolReelStage', 'drawNumberedToolCard'
+]) {{
+  assert.equal(typeof stylesMod[fn], 'function', 'missing styles.' + fn);
+}}
+console.log('ESM_OK');
+"""
+        proc = subprocess.run(
+            ["node", "--input-type=module", "-e", node_script],
+            capture_output=True, text=True, check=True,
+        )
+        self.assertIn("ESM_OK", proc.stdout)
+
+        # 2b) zr-motion / zr-animation 9:16 Safe-Zone doc & default parity
+        vo_profile = json.loads(
+            (ROOT / ".agents" / "skills" / "zr-motion" / "references" / "voiceover-profile.json").read_text(encoding="utf-8")
+        )
+        self.assertEqual(
+            vo_profile["default_video_format"],
+            {
+                "aspect_ratio": "9:16",
+                "width": 1080,
+                "height": 1920,
+                "orientation": "vertical",
+                "safe_zone": {
+                    "top": 215,
+                    "bottom": 540,
+                    "left": 64,
+                    "right": 88,
+                },
+            },
+        )
+        zr_motion_skill = (ROOT / ".agents" / "skills" / "zr-motion" / "SKILL.md").read_text(encoding="utf-8")
+        self.assertIn("9:16", zr_motion_skill)
+        self.assertIn("1080x1920", zr_motion_skill)
+        self.assertIn("paddingTop: 215px", zr_motion_skill)
+        self.assertIn("paddingBottom: 540px", zr_motion_skill)
+        scene_caps_src = (ROOT / "zr_engine" / "src" / "shared" / "SceneCaptions.tsx").read_text(encoding="utf-8")
+        self.assertIn("bottomPx = 396", scene_caps_src)
+
+        # 3) Single-look templates pass audit_timeline with varied shots & sub_events
+        plan_path = ROOT / ".agents" / "skills" / "zr-animation" / "scripts" / "plan_and_audit.py"
+        spec_pl = importlib.util.spec_from_file_location("zr_plan_audit_sl", plan_path)
+        assert spec_pl and spec_pl.loader
+        plan_mod = importlib.util.module_from_spec(spec_pl)
+        spec_pl.loader.exec_module(plan_mod)
+
+        for tpl_id, st in (
+            ("boil-line", "sketch-notebook"),
+            ("cut-paper", "collage-25d"),
+            ("tool-reel-host", "editorial-motion"),
+        ):
+            tl = {
+                "template_id": tpl_id,
+                "single_look": True,
+                "duration_sec": 20.0,
+                "beats": [
+                    {"id": "B1", "style": st, "shot_size": "medium", "camera": {"move": "push_in"}, "start_sec": 0.0, "end_sec": 3.4, "comprehension_goal": "g1", "visual_metaphor": "m1", "sub_events": [1]},
+                    {"id": "B2", "style": st, "shot_size": "close_up", "camera": {"move": "pan_right"}, "start_sec": 3.4, "end_sec": 9.4, "comprehension_goal": "g2", "visual_metaphor": "m2", "sub_events": [1, 2, 3]},
+                    {"id": "B3", "style": st, "shot_size": "wide", "camera": {"move": "pull_out"}, "start_sec": 9.4, "end_sec": 15.4, "comprehension_goal": "g3", "visual_metaphor": "m3", "sub_events": [1, 2, 3]},
+                    {"id": "B4", "style": st, "shot_size": "medium", "camera": {"move": "pan_left"}, "start_sec": 15.4, "end_sec": 20.0, "comprehension_goal": "g4", "visual_metaphor": "m4", "sub_events": [1, 2]},
+                ],
+            }
+            self.assertEqual(plan_mod.audit_timeline(tl), [], f"{tpl_id} should pass single-look audit")
+
+            dup_cam = json.loads(json.dumps(tl))
+            dup_cam["beats"][1]["shot_size"] = "medium"
+            dup_cam["beats"][1]["camera"]["move"] = "push_in"
+            self.assertTrue(any("shot_size and camera.move" in e for e in plan_mod.audit_timeline(dup_cam)))
+
+        # 4) Failure log redacts secret-like strings
+        with tempfile.TemporaryDirectory() as td:
+            fl = Path(td) / "failure_log.jsonl"
+            fake_key = "AIza" + "AbCdEfGhIjKlMnOpQrStUvWxYz01234567"
+            quality_gate.record_failure_event("animation", "unit_test", f"bad key {fake_key}", log_path=fl)
+            entry = json.loads(fl.read_text(encoding="utf-8").strip())
+            self.assertEqual(entry["mode"], "animation")
+            self.assertEqual(entry["stage"], "unit_test")
+            self.assertNotIn(fake_key, entry["error"])
+            self.assertIn("[REDACTED]", entry["error"])
 
 
 class CopyLintAndAnalyticsTests(unittest.TestCase):

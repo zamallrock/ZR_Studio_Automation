@@ -74,6 +74,54 @@
     }
   },
   "templates": {
+    "zr-cartoon": {
+      "name": "ZR Cartoon Storytelling (Character-First)",
+      "best_for": "Daily @zamallrock cartoon stories starring the ZR hoodie mascot across >=70% of runtime with comic FX, cutaway panels, and shot-scale acting",
+      "opener_style": "character-acting",
+      "stage_world": "dusk-room",
+      "character_look": "zr_hoodie",
+      "default_palette": "obsidian-violet",
+      "single_look": true,
+      "style_arc": ["character-acting", "character-acting", "character-acting", "character-acting"],
+      "transition_signature": ["whip_pan", "flash_cut", "iris_wipe"],
+      "camera_signature": ["push_in", "pan_right", "pull_out", "pan_left"]
+    },
+    "boil-line": {
+      "name": "Boil-Line Notebook (Single-Look)",
+      "best_for": "Playful handmade explainers using 8 fps quantized boiling ink lines and offset flat marker fills across every beat",
+      "opener_style": "sketch-notebook",
+      "stage_world": "studio-clean",
+      "character_look": "sketch",
+      "default_palette": "daylight-emerald",
+      "single_look": true,
+      "style_arc": ["sketch-notebook", "sketch-notebook", "sketch-notebook", "sketch-notebook"],
+      "transition_signature": ["paper_tear", "whip_pan", "iris_wipe"],
+      "camera_signature": ["push_in", "pan_right", "pull_out", "pan_left"]
+    },
+    "cut-paper": {
+      "name": "Cut-Paper Craft (Single-Look)",
+      "best_for": "Warm tactile stories built from scissor-cut matte cards, directional hard drop shadows, and subtle paper grain",
+      "opener_style": "collage-25d",
+      "stage_world": "studio-clean",
+      "character_look": "leo",
+      "default_palette": "meadow-terracotta",
+      "single_look": true,
+      "style_arc": ["collage-25d", "collage-25d", "collage-25d", "collage-25d"],
+      "transition_signature": ["paper_tear", "shutter_split", "whip_pan"],
+      "camera_signature": ["pan_right", "push_in", "pan_left", "pull_out"]
+    },
+    "tool-reel-host": {
+      "name": "Tool-Reel Host Cards (Single-Look)",
+      "best_for": "Step-by-step lists, practical tips, and tool roundups with numbered shadow cards, top progress bar, and corner host",
+      "opener_style": "editorial-motion",
+      "stage_world": "dusk-room",
+      "character_look": "zr_hoodie",
+      "default_palette": "obsidian-violet",
+      "single_look": true,
+      "style_arc": ["editorial-motion", "editorial-motion", "editorial-motion", "editorial-motion"],
+      "transition_signature": ["whip_pan", "shutter_split", "flash_cut"],
+      "camera_signature": ["push_in", "pan_right", "pull_out", "pan_left"]
+    },
     "character-story": {
       "name": "Character Story & Callback",
       "best_for": "Personal hooks, psychology, habits, relatable comedy, storytelling Shorts",
@@ -81,7 +129,7 @@
       "stage_world": "dusk-room",
       "character_look": "leo",
       "default_palette": "midnight-amber",
-      "style_arc": ["character-acting", "collage-25d", "sketch-notebook", "editorial-motion", "spatial-3d", "character-acting"],
+      "style_arc": ["character-acting", "character-acting", "collage-25d", "character-acting"],
       "transition_signature": ["paper_tear", "flash_cut", "shutter_split", "zoom_through", "iris_wipe"],
       "camera_signature": ["push_in", "pan_right", "pull_out", "pan_left"]
     },

@@ -991,9 +991,11 @@ def main():
         segments = detect_speech_segments(audio_ref, duration)
         word_timings = compute_word_timings(script_text, segments, audio_path=audio_ref, duration=duration)
         words_json = build_animation_words_json(beats, word_timings)
-        (project_dir / "words.json").write_text(
+        words_tmp = project_dir / "words.json.tmp"
+        words_tmp.write_text(
             json.dumps(words_json, indent=2, ensure_ascii=False), encoding="utf-8"
         )
+        os.replace(words_tmp, project_dir / "words.json")
 
         ep_path = Path(args.episode) if args.episode else cfg["episode"]
         if ep_path.is_file():

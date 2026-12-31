@@ -8,22 +8,22 @@
 - **Script Writing Tone:** Casual, warm, confident young Indonesian creator talking directly to a friend (*"kamu"*, *"bikin"*, *"pakai"*, *"biar nggak"*, *"tinggal..."*, *"simpan dulu biar nggak lupa"*), short punchy 6–14 word sentences. Never stiff newsreader prose. Open with a 6–12 word scroll-stopper hook (zero filler) and close with 1 natural 7–11 word topic-specific CTA sentence synced to Voice-Synced `OutroScene` (`outro.voice_synced: true`, `outro.tail_sec: 0.85`, rotating `outro.cta_style` across `"save_follow"`, `"comment_trigger"`, `"share_friend"`, and `"next_episode"` with unique `kicker`/`headline`/`subline`/`cta_pills`/`robot_mood` per episode).
 
 ## 2. Default Aspect Ratio & `@zamallrock` Watermark
-- **Default Format:** Vertical **`2:3` (`1080×1620`)**, `30 fps` or `60 fps`, designed natively for `2:3` framing (never cropped from `16:9` or `9:16`).
-- **Optional `9:16` (`1080×1920`) Safe-Zone Layout:** Full-bleed background + centered safe-zone (`paddingTop ~225px`, `paddingBottom ~560px`, right margin `>= 104px`, center hero visuals inside a `flex: 1` stage so Phone/Laptop/Diagram cards keep generous clearance and never touch the subtitle at `bottom: 396px`, `@zamallrock` badge at `bottom: 330px`) so TikTok/Reels/Shorts UI does not cover content.
+- **Default Format in `ZR_Studio_Automation`:** Vertical **`9:16` (`1080x1920`)**, `30 fps` Safe-Zone Layout (enforced by `zr_engine/src/Root.tsx`, `AutoVideo.tsx`, and `tools/quality_gate.py`). Full-bleed background + centered safe-zone stage (`paddingTop: 215px`, `paddingBottom: 540px`, `paddingLeft: 64px`, `paddingRight: 88px`; active stage `928x1165`; `OutroScene` uses `paddingBottom: 550px`, `paddingRight: 72px`) so hero visuals never touch captions (`bottom: 396px`), `@zamallrock` badge (`bottom: 330px`), or TikTok/Reels/Shorts UI.
+- **Optional Standalone Overrides (outside `ZR_Studio_Automation`):** Vertical `2:3` (`1080x1620`) or horizontal `16:9` (`1920x1080`) only when explicitly requested.
 - **Mandatory Credit Badge:** Official `@zamallrock` ZR Glass Pill from `zr_engine/public/credit/`:
   - Default: `badge-zamallrock-glass.png` (or `.svg`).
   - Bright/white scenes: `badge-zamallrock-dark.png`.
   - Dark editorial contrast: `badge-zamallrock-light.png`.
   - **Sizing & Placement (never oversized):**
-    - Vertical `2:3` (`1080×1620`): `width: 180px`, centered near bottom (`bottom: 24px`), opacity `0.85–0.92`.
-    - Vertical `9:16` (`1080×1920`, Safe-Zone): `width: 180px`, centered at `bottom: 330px`, opacity `0.85–0.92`.
-    - Horizontal `16:9` (`1920×1080`, only when requested): `width: 190px`, bottom-right (`bottom: 24px, right: 44px`).
+    - Vertical `9:16` (`1080x1920`, Safe-Zone default): `width: 210px`, centered at `bottom: 330px`, opacity `0.96`.
+    - Vertical `2:3` (`1080x1620`, standalone override only): `width: 180px`, centered near bottom (`bottom: 24px`), opacity `0.85-0.92`.
+    - Horizontal `16:9` (`1920x1080`, standalone override only): `width: 190px`, bottom-right (`bottom: 24px, right: 44px`).
 - **Mandatory Roaming Robot ZR Mascot (`<RobotZRBuddy cues={[...]} />`):**
   - Always include `<RobotZRBuddy cues={[...]} />` (with `RobotZRAnimated.tsx`) in **every video** as the lively, expressive companion to `@zamallrock`.
-  - Starts perched playfully beside the watermark (`size: 112–118px`), then actively follows explanation cues across the video — hopping with squash-and-stretch, looking toward UI/diagrams (`lookX`/`lookY`), cheering (`mood: "happy" | "excited"`), and peeking half-head (`size: 136–148px`, `pose: "peek-left" | "peek-right" | "peek-top" | "peek-behind-top"`) without blocking content or subtitles.
+  - Starts perched playfully beside the watermark (`size: 112-118px`), then actively follows explanation cues across the video, hopping with squash-and-stretch, looking toward UI/diagrams (`lookX`/`lookY`), cheering (`mood: "happy" | "excited"`), and peeking half-head (`size: 136-148px`, `pose: "peek-left" | "peek-right" | "peek-top" | "peek-behind-top"`) without blocking content or subtitles.
 - **Mandatory `@zamallrock` Word-Highlight Caption Pill (`<SceneCaptions />`):**
-  - Use `<SceneCaptions />` matching `zamallrock-intro.mp4`: dark rounded glass pill (`rgba(10, 6, 22, 0.88)`, border `rgba(216, 180, 254, 0.22)`, `borderRadius: 24`), spring-pop line transitions, 3–5 words per line, active spoken word highlighted inside a `#C084FC` pill with dark `#070510` bold text, past words crisp `#F8FAFC`, upcoming words `rgba(226, 232, 240, 0.72)`.
-  - Positioned at `bottom: 106px` on `2:3` (or `bottom: 396px` on `9:16` Safe-Zone, above the watermark).
+  - Use `<SceneCaptions />` matching `zamallrock-intro.mp4`: dark rounded glass pill (`rgba(10, 6, 22, 0.88)`, border `rgba(216, 180, 254, 0.22)`, `borderRadius: 24`), spring-pop line transitions, 3-5 words per line, active spoken word highlighted inside a `#C084FC` pill with dark `#070510` bold text, past words crisp `#F8FAFC`, upcoming words `rgba(226, 232, 240, 0.72)`.
+  - Positioned at `bottom: 396px`, `maxWidth: 920px` on `9:16` Safe-Zone default (pass `bottomPx={106}` only for standalone `2:3`).
 
 ## 3. Three Motion Pillars (Mandatory on Every Video)
 

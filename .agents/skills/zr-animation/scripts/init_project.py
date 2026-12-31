@@ -78,6 +78,8 @@ def main() -> None:
     beats_cfg["palette"] = palette
     if tpl.get("stage_world"):
         beats_cfg["stage_world"] = tpl["stage_world"]
+    if tpl.get("single_look"):
+        beats_cfg["single_look"] = True
     if tpl.get("story_beats"):
         beats_cfg["story_beats"] = tpl["story_beats"]
 
