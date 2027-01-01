@@ -14,7 +14,7 @@ Semua jalur konten berbagi 1 set environment, 1 set kredensial `.env`, 1 instala
 Aturan pemisahan:
 1. Saat menjalankan tugas `motion`, baca `content/motion/history.json`, skill `zr-motion`, dan gunakan `--mode motion` pada seluruh skrip di `tools/`.
 2. Saat menjalankan tugas `animation`, baca `content/animation/history.json`, skill `zr-animation`, dan gunakan `--mode animation` pada seluruh skrip di `tools/`.
-3. Kedua jalur wajib menerapkan `antislop` (tanpa angka/klaim palsu, tanpa em dash, copy alami) dan `.agents/rules/remotion.md`.
+3. Kedua jalur wajib menerapkan skill `zr-prime` (`.agents/rules/zr-prime.md`, khususnya `zr-copywriting` untuk fakta terverifikasi tanpa klaim palsu, tanpa em dash, dan copy alami; `zr-ui-polish` & `zr-svg-polish` untuk QA visual/kontras/SVG; `zr-debugging`, `zr-typescript`, `zr-tdd`, dan `zr-secrets-guard` untuk kode & keamanan) serta `.agents/rules/remotion.md`.
 
 ## Aturan Produksi Bersama
 

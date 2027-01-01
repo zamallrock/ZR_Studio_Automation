@@ -15,7 +15,7 @@ ATURAN WAJIB ZERO-ERROR & TELEGRAM:
 
 1. PERSIAPAN & ATURAN
    - Jalankan `git pull origin main`.
-   - Baca `AGENTS.md`, `.agents/skills/antislop/modules/copywriting/SKILL.md`, `.agents/skills/zr-animation/SKILL.md` (beserta panduan relevan di `.agents/skills/zr-animation/references/`), dan `content/animation/history.json`.
+   - Baca `AGENTS.md`, `.agents/rules/zr-prime.md`, `.agents/skills/zr-copywriting/SKILL.md`, `.agents/skills/zr-ui-polish/SKILL.md`, `.agents/skills/zr-animation/SKILL.md` (beserta panduan relevan di `.agents/skills/zr-animation/references/`), dan `content/animation/history.json`.
    - Pastikan `ffmpeg`, dependensi Python (`python3 -m pip install -r requirements.txt` + `python3 -m playwright install chromium` di Linux x86_64; bila `playwright` tidak tersedia, `render_video.py` otomatis memakai fallback `_cdp_bridge.mjs` + Chromium), dan engine render (`cd zr_engine && (npm ci --no-audit --no-fund || npm install --no-audit --no-fund) && npx remotion browser ensure`) tersedia. Jika ada yang kurang, install dan verifikasi sampai siap tanpa error.
    - Patuhi batas jalur: gunakan hanya folder `content/animation/`, workspace `out/animation/project`, dan `--mode animation` pada seluruh skrip di `tools/`.
 
