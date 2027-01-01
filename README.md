@@ -29,12 +29,20 @@ ZR_Studio_Automation/
 ├── .env.example                     # Daftar environment variables yang dibutuhkan
 ├── .agents/
 │   ├── environment.json             # 1x setup VM (Python, FFmpeg, Playwright, Remotion)
-│   ├── rules/remotion.md            # Aturan animasi deterministik
+│   ├── rules/
+│   │   ├── remotion.md              # Aturan animasi deterministik
+│   │   └── zr-prime.md              # 4 gerbang engineering & routing skill ZR Prime
 │   └── skills/
 │       ├── zr-motion/               # Skill lengkap Motion Tech/AI (@zamallrock)
 │       ├── zr-animation/            # Skill lengkap Animasi Multi-Style 2D (engine, skrip, & QA)
 │       ├── remotion-best-practices/ # Router lengkap seluruh skill resmi Remotion
-│       └── antislop/                # Filter copywriting, visual UI, & kontras (copywriting, ui, human)
+│       ├── zr-copywriting/          # ZR Prime: copywriting faktual, tanpa em dash & AI slop
+│       ├── zr-ui-polish/            # ZR Prime: QA visual, kontras WCAG AA & layout responsif
+│       ├── zr-svg-polish/           # ZR Prime: kebersihan, viewBox, & aksesibilitas SVG
+│       ├── zr-typescript/           # ZR Prime: standar TypeScript ketat
+│       ├── zr-debugging/            # ZR Prime: debugging akar masalah sistematis
+│       ├── zr-tdd/                  # ZR Prime: verifikasi & pengembangan berbasis tes
+│       └── zr-secrets-guard/        # ZR Prime: pemindaian & higienitas kredensial
 ├── content/
 │   ├── motion/
 │   │   ├── AUTOMATION_PROMPT.md     # Prompt Antigravity Automations (jalur motion)

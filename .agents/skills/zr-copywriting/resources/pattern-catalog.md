@@ -1,22 +1,4 @@
----
-name: antislop-copywriting
-description: "Copy and text skill for antislop. Use when writing or editing prose: headlines, tone, CTAs, and anti-AI-writing patterns. Load with the core."
-allowed-tools: Read, Write, Edit, Glob, Grep
----
-# antislop-copywriting
-
-> Anti Slop: Rules for AI Coding Agents. Copy & Text skill
-
-> Part of the antislop system. Read together with `antislop.md` (the core). This skill deep-dives the copy and text concern: headlines, CTAs, tone, value propositions, and the patterns that make AI-written prose easy to spot. It references core rules by number and never duplicates or renumbers them. Load it when the task writes or edits marketing copy, product copy, landing-page text, or any prose meant for people to read.
-
-## How to use this skill
-
-- Load together with `antislop.md` whenever the task is copy or text work. The core holds the mechanism (the purpose test, the three tiers, the Delivery Gate) and the hard bans (R-02, R-15, R-16, R-17, R-18, R-36, R-38). This skill holds copy-specific depth that the core does not.
-- Every pattern has the same shape: **The pattern**, **Why it reads as AI**, **Before** (the slop), **After** (the fix), with the governing core rule cited as R-XX.
-- Two rules apply to everything below:
-  - **Never invent facts** (R-17, R-36, R-38). A rewrite adds no fact, name, number, date, quote, or citation that is not in the source text or supplied by the user. Specificity comes from the source or the user, not from the rewrite. If a sentence needs real detail to work, ask for it or write the plain version without it.
-  - **Do not over-sterilize.** Avoiding AI patterns is half the job. Copy with no voice is as obviously machine-made as copy full of AI tells (R-37). When a user supplies a voice, keep it.
-- The Delivery Gate in the core remains the gate. The "Copywriting Skill Checklist" at the end of this file is the copy-specific supplement to run alongside it.
+# Prime Copywriting Pattern Catalog
 
 ## Tone & Voice
 
@@ -403,7 +385,7 @@ allowed-tools: Read, Write, Edit, Glob, Grep
 - **The pattern:** invented numbers, testimonials, names, dates, or features that look realistic but are not real.
 - **Why it reads as AI:** a specific-looking fabrication is worse than a vague claim, because it reads as honest while being false. This is the one pattern that is a defect even when it sounds more human.
 - **Before:**
-  > Trusted by 10,000+ teams. "Antislop cut our review time in half." - Sarah Chen, VP Engineering at [fictional company].
+  > Trusted by 10,000+ teams. "This tool cut our review time in half." - Sarah Chen, VP Engineering at [fictional company].
 - **After:**
   > If no real customer exists, write no number and no quote. Say what the product does instead. Any real statistic needs a real source (R-17, R-36).
 - **Rule:** R-17, R-18, R-36, R-38, C-5.
@@ -443,7 +425,7 @@ allowed-tools: Read, Write, Edit, Glob, Grep
 ### Em Dashes
 
 - **The pattern:** the em dash character (`—`) used as an aside or connector: *"institutions — not the people — continue"*.
-- **Why it reads as AI:** it is one of the most reliable AI tells, and the core bans it outright.
+- **Why it reads as AI:** it is one of the most reliable AI tells, and R-02 bans it outright.
 - **Rule:** R-02 forbids the em dash in any text. Replace each one, in rough order of preference: a period (start a new sentence), a comma (a tight aside), a colon (introduce an explanation), parentheses (a true aside), or restructure the sentence. Also catch spaced em dashes (` — `) and double hyphens (` -- `) used the same way.
 - **Before:**
   > The policy — announced without warning — affects thousands of workers.
@@ -465,7 +447,7 @@ allowed-tools: Read, Write, Edit, Glob, Grep
 - **After:**
   > It blends OKRs, KPIs, and visual strategy tools for planning.
 - **Rule:** R-36.
-- **Carve-out:** the structural labels inside the antislop rules themselves (the `**FORBIDDEN**` / `**REQUIRED**` markers in `antislop.md`) are documentation conventions, not the mechanical bold-every-key-term pattern above, and are exempt.
+- **Carve-out:** the structural labels inside skill rules themselves (such as `**FORBIDDEN**` / `**REQUIRED**` markers) are documentation conventions, not the mechanical bold-every-key-term pattern above, and are exempt.
 
 ### Excessive Quotation Marks
 
@@ -489,7 +471,7 @@ allowed-tools: Read, Write, Edit, Glob, Grep
 - **After:**
   > The update improves the interface, speeds up load times, and encrypts data in transit.
 - **Rule:** R-36.
-- **Carve-out:** the `- **Tell:**` / `- **Why:**` / `- **Fix:**` headers that structure every antislop skill entry are a documentation convention, not the header-restates-the-item habit above, and are exempt.
+- **Carve-out:** the `- **The pattern:**` / `- **Why it reads as AI:**` / `- **Before:**` / `- **After:**` headers that structure skill entries are a documentation convention, not the header-restates-the-item habit above, and are exempt.
 
 ### Title Case in List Elements
 
@@ -601,71 +583,3 @@ allowed-tools: Read, Write, Edit, Glob, Grep
   > We rewrote our onboarding last month and cut the signup form to three fields. Shorter forms won. Has anyone seen the opposite? #onboarding
 - **Rule:** R-02, R-05 (no template layouts).
 - **Not a ban:** a single line set apart for emphasis is fine, and so is a user's own posting style when they supply a sample. The tell is the whole template at once.
-
-## What NOT to flag
-
-A clean human writer can hit several patterns above without any AI involvement. Before editing, sanity-check that you are not gutting legitimate prose. These are **not** reliable indicators on their own:
-
-- **Perfect grammar and consistent style.** Many writers are professionals or have been edited. Polish does not equal AI.
-- **Mixed casual and formal registers.** This often signals a real person, not a chatbot.
-- **"Bland" or "robotic" prose.** AI prose has specific tells. Generic dryness without those tells is just dry writing.
-- **Formal vocabulary.** AI overuses *specific* words (see Empty AI Vocabulary), not all fancy words. Do not flatten a precise word just because it sounds brainy.
-- **Common transition words in isolation.** One "however" or "additionally" is not a tell. They count only when piled up.
-- **Curly quotes alone.** macOS, Word, and most CMSes auto-curl by default. Curly quotes count only when stacked with other tells.
-- **Em dashes alone.** Editors and journalists use them. An em dash is evidence only inside a cluster.
-- **One short emphatic sentence.** Humans use clipped sentences to land a point. Flag staccato drama only when several fragments appear in a row.
-- **Unsourced claims.** Most of the web is unsourced. Lack of citations proves nothing.
-- **Secondhand text.** Do not rewrite phrases inside quotations, titles, proper names, or examples where the phrase is being discussed rather than used.
-
-**Look for clusters, not isolated tells.** A single em dash means nothing. Em dashes plus rule of three plus "vibrant tapestry" plus a generic conclusion is a confession. This matches the core's own guidance: Part 1 is a diagnostic scan, not a ban list.
-
-## Signs of human writing (preserve these)
-
-Lean toward leaving the prose alone when you see these. They are evidence of a real person, and over-editing destroys what makes the copy sound human:
-
-- **Specific, unusual, hard-to-fabricate detail.** A real address. A weird quote. LLMs round off specifics; humans hoard them.
-- **Mixed feelings and unresolved tension.** "I think this is mostly good, but it bothers me." LLMs default to clean takes.
-- **Dated, era-bound references.** Slang, memes, or in-jokes that map to a specific year and subculture.
-- **Variety in sentence length.** Real writing alternates short and long. AI writing tends toward an even, mid-length cadence.
-- **Genuine asides and self-corrections.** "(I keep wanting to say 'almost' here, but it really was certain.)"
-
-## Voice calibration (optional)
-
-If the user provides a sample of their own writing, match it before rewriting:
-
-1. Read the sample first. Note its sentence lengths, vocabulary, paragraph openings, punctuation, and recurring phrases.
-2. Match those habits instead of merely deleting AI patterns. Do not upgrade casual words or regularize deliberate quirks.
-3. The sample outranks this skill's style rules, except where R-02 applies. R-02 governs copy the agent authors; a sample that uses em dashes is a direction, so it goes through R-37's conflict protocol, and you match its frequency only if the owner keeps it. R-02 applies in full to any copy the user did not authorize.
-
-Without a sample, use the defaults above. Matching the author beats scrubbing the tell.
-
-## Draft, audit, final
-
-Run this loop before delivering copy:
-
-1. **Draft.** Rewrite the text applying the patterns above. Check that it reads naturally aloud, varies sentence length, prefers specific detail and simple constructions, and keeps the appropriate register.
-2. **Audit.** Ask two questions and answer them briefly: "What makes this obviously AI generated?" and "Does it state any fact, name, number, date, or citation that is not in the source?" A fabrication is a defect even when it sounds more human than the vague original.
-3. **Final.** Revise to address both answers. Check for em dashes one last time (R-02). A hit means the draft is not done.
-
-## Copywriting Skill Checklist
-
-Run these alongside the core Delivery Gate when the task is copy work. Every line below must be true:
-
-- [ ] No fabricated numbers, testimonials, names, dates, or claims; everything real or a labeled placeholder (R-17, R-18, R-36, R-38)
-- [ ] Buzzwords from R-16 and the Empty AI Vocabulary list replaced with specific, evidenced language
-- [ ] No em dashes in the output (R-02); if the user's own sample voice uses them, they were surfaced under R-37 and the owner kept them
-- [ ] No excessive quotation marks: quotes only where they carry meaning (dialogue, real citations, titles), not as default emphasis (R-36)
-- [ ] No all-caps emphasis clauses: emphasis written into the sentence, not shouted with caps (R-36)
-- [ ] Every sentence names its actor: no actorless passive, no abstraction given a human verb, where a real subject was available (R-02, R-16)
-- [ ] CTAs specific to the action, not generic templates (R-15)
-- [ ] No AI-rhythm tells: no forced rule of three, no negative parallelism, no staccato drama, no theatrical takeaways, no aphorism formulas, no false ranges (R-36)
-- [ ] No manufactured suspense: no deferred subjects, teaser reveals ("The result?"), self-answered questions, or scene-setting hypotheticals in place of a real example (R-02, R-16)
-- [ ] No participial tack-ons adding praise or importance at the end of a sentence, and no mic-drop closers or summary echoes at the end of a paragraph (R-02, R-36, C-5)
-- [ ] No chatbot openers, faux-intimate reader address, audience sweeps, straw-man setups, reflexive concessions, or knowledge-cutoff disclaimers (R-02, R-16, R-36)
-- [ ] No keynote cadence: no anaphora stacks, escalation tails ("But that's not all"), or exclamation marks on neutral statements (R-02)
-- [ ] Plain verbs and real quantities: no copula avoidance ("serves as", "boasts"), nominalized verbs, or vague quantifiers ("a myriad of") (R-02, R-16, R-17)
-- [ ] Headings label the content: no colon-reveal titles, no template sections like "Key Takeaways" or "Final Thoughts", arguments written as prose rather than bullets, no line-per-sentence social posts (R-02, R-05)
-- [ ] No temporal runway clichés ("in today's fast-paced world", "in an increasingly digital landscape") padding openings (R-16, R-36)
-- [ ] List items and bullet points use natural sentence case, not mechanical title case on every word (R-36)
-- [ ] Voice present: the copy has a real voice (the user's sample or a clearly chosen tone), not a sterile default (R-37)
-- [ ] Read aloud: the copy sounds like a person wrote it, not like a model padded it

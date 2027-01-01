@@ -15,7 +15,7 @@ ATURAN WAJIB ZERO-ERROR & TELEGRAM:
 
 1. PERSIAPAN & ATURAN
    - Jalankan `git pull origin main`.
-   - Baca `AGENTS.md`, `.agents/rules/remotion.md`, `.agents/skills/antislop/modules/copywriting/SKILL.md`, `.agents/skills/zr-motion/SKILL.md`, `.agents/skills/zr-motion/references/art-direction.md`, `.agents/skills/zr-motion/references/motion-primitives.md`, dan `content/motion/history.json`.
+   - Baca `AGENTS.md`, `.agents/rules/zr-prime.md`, `.agents/rules/remotion.md`, `.agents/skills/zr-copywriting/SKILL.md`, `.agents/skills/zr-ui-polish/SKILL.md`, `.agents/skills/zr-motion/SKILL.md`, `.agents/skills/zr-motion/references/art-direction.md`, `.agents/skills/zr-motion/references/motion-primitives.md`, dan `content/motion/history.json`.
    - Pastikan `ffmpeg`, dependensi Python (`python3 -m pip install -r requirements.txt`), dan engine render (`cd zr_engine && (npm ci --no-audit --no-fund || npm install --no-audit --no-fund) && npx remotion browser ensure`) tersedia. Jika ada dependensi yang kurang, install dan verifikasi sampai siap tanpa error.
    - Patuhi batas jalur: gunakan hanya folder `content/motion/`, skill `zr-motion`, dan kode di `zr_engine/src/motion/`. Jangan menyentuh jalur `content/animation/`.
 
