@@ -5,7 +5,8 @@
   "scripts": {
     "studio": "remotion studio",
     "build": "remotion bundle",
-    "render": "remotion render"
+    "render": "remotion render",
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "@remotion/bundler": "4.0.544",

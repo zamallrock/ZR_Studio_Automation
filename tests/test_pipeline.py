@@ -106,8 +106,8 @@ class PublishAllTests(unittest.TestCase):
                     return _Resp({"id": "mid-1"})
                 raise AssertionError(f"Unexpected POST URL: {url}")
 
-            def fake_get(url, params=None, timeout=30):
-                gets.append((url, dict(params or {})))
+            def fake_get(url, headers=None, params=None, timeout=30):
+                gets.append((url, dict(params or {}), dict(headers or {})))
                 if url.endswith("/cid-1"):
                     return _Resp({"status_code": "FINISHED"})
                 if url.endswith("/mid-1"):
@@ -251,6 +251,7 @@ class PublishAllTests(unittest.TestCase):
 
             with (
                 mock.patch.object(publish_all, "ROOT", fake_root),
+                mock.patch.object(publish_all.Path, "home", return_value=fake_root),
                 mock.patch.dict(
                     os.environ,
                     {
@@ -266,7 +267,7 @@ class PublishAllTests(unittest.TestCase):
             ):
                 tok = publish_all.get_tiktok_access_token()
                 self.assertEqual(tok, "at_new_123")
-                tok_file = fake_root / "out" / ".tiktok_refresh_token"
+                tok_file = fake_root / ".config" / "zr-studio" / "tiktok_refresh_token"
                 self.assertTrue(tok_file.is_file())
                 self.assertEqual(tok_file.read_text(encoding="utf-8").strip(), secret_new)
                 if os.name == "posix":
@@ -357,6 +358,7 @@ class PublishAllTests(unittest.TestCase):
             ep.write_text(json.dumps({"date": "2026-12-29", "topic": "Dry Run Stdlib", "captions": {}}), encoding="utf-8")
             vid.write_bytes(b"mp4")
             thumb.write_bytes(b"jpg")
+            out_rep = td_p / "publish_report.json"
             env = dict(os.environ)
             env["DRY_RUN"] = "true"
             proc = subprocess.run(
@@ -368,6 +370,7 @@ class PublishAllTests(unittest.TestCase):
                     "--video", str(vid),
                     "--thumbnail", str(thumb),
                     "--history", str(hist),
+                    "--publish-report", str(out_rep),
                     "--no-notify",
                 ],
                 env=env,
@@ -381,22 +384,11 @@ class PublishAllTests(unittest.TestCase):
             self.assertEqual(rep["publish"]["instagram"]["detail"], "DRY_RUN_OK (+ thumbnail)")
             self.assertEqual(rep["publish"]["facebook"]["detail"], "DRY_RUN_OK (+ thumbnail)")
             self.assertEqual(rep["publish"]["tiktok"]["detail"], "DRY_RUN_OK")
-            self.assertEqual(rep["publish"]["threads"]["detail"], "DRY_RUN_OK")
+            self.assertNotIn("threads", rep["publish"])
+            self.assertTrue(out_rep.is_file())
             self.assertFalse(hist.exists())
-            out_rep = ROOT / "out" / "motion" / "publish_report.json"
-            if out_rep.exists():
-                out_rep.unlink()
 
-    def test_truncate_threads_caption_respects_500_char_limit(self):
-        short = "Halo dunia #AI"
-        self.assertEqual(publish_all._truncate_threads_caption(short, 500), short)
-        long_text = ("AI Agent modern membuat kerja harian jauh lebih ringkas dan cepat " * 12).strip()
-        self.assertGreater(len(long_text), 500)
-        trimmed = publish_all._truncate_threads_caption(long_text, 500)
-        self.assertLessEqual(len(trimmed), 500)
-        self.assertTrue(trimmed.endswith("..."))
-
-    def test_zernio_resolve_upload_and_publish_tiktok_and_threads(self):
+    def test_zernio_resolve_upload_and_publish_tiktok_only(self):
         class _Resp:
             def __init__(self, payload=None, ok=True, status_code=200):
                 self.ok = ok
@@ -409,7 +401,6 @@ class PublishAllTests(unittest.TestCase):
 
         posts_sent = []
         puts_sent = []
-        poll_count = {"n": 0}
 
         def fake_get(url, headers=None, timeout=30):
             if url.endswith("/accounts"):
@@ -419,23 +410,6 @@ class PublishAllTests(unittest.TestCase):
                         {"_id": "th_acc_2", "platform": "threads", "isActive": True},
                         {"_id": "inactive_tt", "platform": "tiktok", "isActive": False},
                     ]
-                })
-            if "/posts/post_th_async" in url:
-                poll_count["n"] += 1
-                if poll_count["n"] == 1:
-                    return _Resp({"post": {"_id": "post_th_async", "status": "processing", "platforms": []}})
-                return _Resp({
-                    "post": {
-                        "_id": "post_th_async",
-                        "status": "published",
-                        "platforms": [
-                            {
-                                "platform": "threads",
-                                "status": "published",
-                                "platformPostUrl": "https://www.threads.com/@zamallrock/post/abc123",
-                            }
-                        ],
-                    }
                 })
             raise AssertionError(f"Unexpected GET: {url}")
 
@@ -447,25 +421,22 @@ class PublishAllTests(unittest.TestCase):
                 })
             if url.endswith("/posts"):
                 posts_sent.append(json)
-                plat = json["platforms"][0]["platform"]
-                if plat == "tiktok":
-                    return _Resp(
-                        {
-                            "post": {
-                                "_id": "post_tt_1",
-                                "status": "published",
-                                "platforms": [
-                                    {
-                                        "platform": "tiktok",
-                                        "status": "published",
-                                        "platformPostUrl": "https://www.tiktok.com/@zamallrock/video/12345",
-                                    }
-                                ],
-                            }
-                        },
-                        status_code=201,
-                    )
-                return _Resp({"post": {"_id": "post_th_async", "status": "processing", "platforms": []}}, status_code=202)
+                return _Resp(
+                    {
+                        "post": {
+                            "_id": "post_tt_1",
+                            "status": "published",
+                            "platforms": [
+                                {
+                                    "platform": "tiktok",
+                                    "status": "published",
+                                    "platformPostUrl": "https://www.tiktok.com/@zamallrock/video/12345",
+                                }
+                            ],
+                        }
+                    },
+                    status_code=201,
+                )
             raise AssertionError(f"Unexpected POST: {url}")
 
         def fake_put(url, headers=None, data=None, timeout=300):
@@ -476,14 +447,14 @@ class PublishAllTests(unittest.TestCase):
             vid = Path(td) / "final.mp4"
             vid.write_bytes(b"mp4-binary-test")
             with (
-                mock.patch.dict(os.environ, {"ZERNIO_TIKTOK_ACCOUNT_ID": "", "ZERNIO_THREADS_ACCOUNT_ID": ""}, clear=False),
+                mock.patch.dict(os.environ, {"ZERNIO_TIKTOK_ACCOUNT_ID": ""}, clear=False),
                 mock.patch.object(publish_all.requests, "get", side_effect=fake_get),
                 mock.patch.object(publish_all.requests, "post", side_effect=fake_post),
                 mock.patch.object(publish_all.requests, "put", side_effect=fake_put),
                 mock.patch.object(publish_all.time, "sleep", return_value=None),
             ):
                 accs = publish_all.resolve_zernio_accounts("sk_test_key")
-                self.assertEqual(accs, {"tiktok": "tt_acc_1", "threads": "th_acc_2"})
+                self.assertEqual(accs, {"tiktok": "tt_acc_1"})
 
                 pub_url = publish_all.upload_zernio_media(vid, "sk_test_key")
                 self.assertEqual(pub_url, "https://media.zernio.com/temp/test.mp4")
@@ -497,13 +468,10 @@ class PublishAllTests(unittest.TestCase):
                 self.assertTrue(tt_spec["contentPreviewConfirmed"])
                 self.assertTrue(tt_spec["expressConsentGiven"])
 
-                long_th = ("Caption Threads panjang sekali " * 25).strip()
-                th_url = publish_all.publish_zernio_platform("threads", accs["threads"], pub_url, long_th, "sk_test_key")
-                self.assertEqual(th_url, "https://www.threads.com/@zamallrock/post/abc123")
-                self.assertLessEqual(len(posts_sent[1]["content"]), 500)
-                self.assertEqual(poll_count["n"], 2)
+                with self.assertRaises(ValueError):
+                    publish_all.publish_zernio_platform("threads", "th_acc_2", pub_url, "nope", "sk_test_key")
 
-    def test_format_report_includes_threads_and_env_example_has_zernio(self):
+    def test_format_report_and_env_example_has_zernio(self):
         rep_txt = notify_telegram.format_report({
             "mode": "motion",
             "dry_run": False,
@@ -513,13 +481,78 @@ class PublishAllTests(unittest.TestCase):
                 "instagram": {"ok": True, "detail": "https://www.instagram.com/reel/1/"},
                 "facebook": {"ok": True, "skipped": True, "detail": "skip"},
                 "tiktok": {"ok": True, "detail": "https://www.tiktok.com/@zamallrock/video/1"},
-                "threads": {"ok": True, "detail": "https://www.threads.com/@zamallrock/post/1"},
             },
         })
         self.assertIn("<b>TIKTOK:</b>", rep_txt)
-        self.assertIn("<b>THREADS:</b>", rep_txt)
+        self.assertNotIn("<b>THREADS:</b>", rep_txt)
         env_ex = (ROOT / ".env.example").read_text(encoding="utf-8")
         self.assertIn("ZERNIO_API_KEY=", env_ex)
+
+    def test_security_audit_regressions(self):
+        # AUD-02 & AUD-06: secret redaction and upload URL validation
+        raw_err = "GET https://graph.facebook.com/v21.0/me?access_token=EAA1234567890123456789012345&key=AIza1234567890123456789012345"
+        clean_err = publish_all._redact_secrets(raw_err)
+        self.assertNotIn("EAA1234567890123456789012345", clean_err)
+        self.assertNotIn("AIza1234567890123456789012345", clean_err)
+        self.assertIn("[REDACTED]", clean_err)
+        self.assertEqual(
+            publish_all._validate_https_url("https://rupload.facebook.com/ig-api-upload/v21.0/1", (".facebook.com",)),
+            "https://rupload.facebook.com/ig-api-upload/v21.0/1",
+        )
+        for bad_url in (
+            "http://rupload.facebook.com/x",
+            "https://127.0.0.1/x",
+            "https://169.254.169.254/latest/meta-data",
+            "https://evil.example.com/x",
+        ):
+            with self.assertRaises(RuntimeError):
+                publish_all._validate_https_url(bad_url, (".facebook.com",))
+
+        # AUD-04: yt-dlp URL validation rejects CLI flags and non-YouTube hosts
+        from tools import research_outliers
+        self.assertEqual(
+            research_outliers._validate_youtube_url("https://www.youtube.com/@zamallrock/shorts"),
+            "https://www.youtube.com/@zamallrock/shorts",
+        )
+        for bad_yt in ("--exec=id", "http://youtube.com/@x", "https://127.0.0.1/v"):
+            with self.assertRaises(ValueError):
+                research_outliers._validate_youtube_url(bad_yt)
+
+        # AUD-01 & AUD-05: _safe_join and sfx cache key sanitization
+        rv_spec = importlib.util.spec_from_file_location(
+            "_zr_rv_audit", ROOT / ".agents" / "skills" / "zr-animation" / "scripts" / "render_video.py"
+        )
+        rv_mod = importlib.util.module_from_spec(rv_spec)
+        rv_spec.loader.exec_module(rv_mod)
+        with tempfile.TemporaryDirectory() as td:
+            td_p = Path(td)
+            blocked = rv_mod._safe_join(td_p, "../../.env")
+            self.assertEqual(blocked.name, "__blocked_traversal__")
+            blocked_abs = rv_mod._safe_join(td_p, "/etc/passwd")
+            self.assertEqual(blocked_abs.name, "__blocked_traversal__")
+
+        # AUD-10: Telegram get_latest_update_id uses offset=-1&limit=1
+        seen_urls = []
+        class _FakeUrlResp:
+            def __enter__(self): return self
+            def __exit__(self, *a): return False
+            def read(self): return b'{"ok":true,"result":[{"update_id":42}]}'
+        def fake_urlopen(url, timeout=15):
+            seen_urls.append(str(url))
+            return _FakeUrlResp()
+        with (
+            mock.patch.dict(os.environ, {"TELEGRAM_BOT_TOKEN": "123:tok"}, clear=False),
+            mock.patch.object(urllib.request, "urlopen", side_effect=fake_urlopen),
+        ):
+            self.assertEqual(notify_telegram.get_latest_update_id(), 42)
+        self.assertIn("offset=-1&limit=1", seen_urls[0])
+
+        # AUD-12: eval_retention distinguishes seconds-axis Shorts CSVs from percent-axis
+        from tools import eval_retention
+        rows = [(0, 100), (5, 82), (10, 74), (20, 60), (30, 52), (40, 48)]
+        rep = eval_retention.analyze_retention(rows, duration_sec=40.0, hook_seconds=5.0)
+        self.assertEqual(rep["axis"], "seconds")
+        self.assertEqual(rep["hook_leak_pct"], 18.0)
 
 
 class MakeVoiceoverTests(unittest.TestCase):

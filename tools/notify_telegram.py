@@ -121,7 +121,7 @@ def get_latest_update_id() -> int:
     if not token:
         return 0
     try:
-        url = f"https://api.telegram.org/bot{token}/getUpdates?limit=10"
+        url = f"https://api.telegram.org/bot{token}/getUpdates?offset=-1&limit=1"
         with urllib.request.urlopen(url, timeout=15) as resp:
             data = json.loads(resp.read().decode("utf-8"))
         updates = data.get("result") or []

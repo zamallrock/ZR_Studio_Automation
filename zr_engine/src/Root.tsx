@@ -108,7 +108,7 @@ export const RemotionRoot: React.FC = () => {
         fps={30}
         width={1080}
         height={1920}
-        defaultProps={{ episode: DEFAULT_MOTION_EPISODE } as AutoVideoProps}
+        defaultProps={{ episode: DEFAULT_MOTION_EPISODE } satisfies AutoVideoProps}
         calculateMetadata={({ props }) => {
           const ep = props.episode || DEFAULT_MOTION_EPISODE;
           const fps = ep.fps || 30;
@@ -121,14 +121,14 @@ export const RemotionRoot: React.FC = () => {
         component={AutoThumbnail}
         width={1080}
         height={1920}
-        defaultProps={{ episode: DEFAULT_MOTION_EPISODE } as AutoVideoProps}
+        defaultProps={{ episode: DEFAULT_MOTION_EPISODE } satisfies AutoVideoProps}
       />
       <Still
         id="AutoAnimationThumbnail"
         component={AutoAnimationThumbnail}
         width={1080}
         height={1920}
-        defaultProps={{ episode: DEFAULT_ANIMATION_EPISODE } as AutoAnimationThumbnailProps}
+        defaultProps={{ episode: DEFAULT_ANIMATION_EPISODE } satisfies AutoAnimationThumbnailProps}
       />
     </>
   );

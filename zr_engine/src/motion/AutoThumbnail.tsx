@@ -1,8 +1,9 @@
 import React from "react";
 import { AbsoluteFill, Img, interpolate, staticFile, useCurrentFrame } from "remotion";
 import { LightSweepOverlay } from "./MotionFX";
-import { RobotMood, RobotZRAnimated } from "./RobotZRAnimated";
-import { AutoVideoProps, PlatformName, ThumbnailConfig } from "./types";
+import { RobotZRAnimated } from "./RobotZRAnimated";
+import type { RobotMood } from "./RobotZRAnimated";
+import type { AutoVideoProps, PlatformName, ThumbnailConfig } from "./types";
 import { EASE } from "../shared/easing";
 
 // Editorial ZR Obsidian palette (zero dashed orbits, zero dot-grid clutter)

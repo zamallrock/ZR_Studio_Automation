@@ -21,7 +21,8 @@ import {
   Zap,
 } from "lucide-react";
 import { AutoThumbnail } from "./AutoThumbnail";
-import { CameraRig, CameraTransitionStyle } from "./CameraRig";
+import { CameraRig } from "./CameraRig";
+import type { CameraTransitionStyle } from "./CameraRig";
 import {
   KineticWordStream,
   MaskedLineReveal,
@@ -33,7 +34,7 @@ import { PhoneMockup } from "./PhoneMockup";
 import { RobotZRAnimated } from "./RobotZRAnimated";
 import { SceneCaptions, buildAutoCaptionLines } from "../shared/SceneCaptions";
 import { EASE, SPRING, progressBetween } from "../shared/easing";
-import { AccentName, AutoVideoProps, EpisodeData, SceneItem } from "./types";
+import type { AccentName, AutoVideoProps, EpisodeData, SceneItem } from "./types";
 
 const PALETTE = {
   bgDeep: "#090A10",
@@ -147,7 +148,7 @@ const DeskFlowVisual: React.FC<{
 }> = ({ scene, primary, secondary }) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
-  const items = scene.ui_items.slice(0, 3);
+  const items = Array.isArray(scene.ui_items) ? scene.ui_items.slice(0, 3) : [];
   const railProg = progressBetween(frame, 12, 34, EASE.expoOut);
 
   return (
@@ -330,7 +331,7 @@ const LaptopStageVisual: React.FC<{
 }> = ({ scene, primary, secondary, enableAudio = false }) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
-  const items = scene.ui_items.slice(0, 3);
+  const items = Array.isArray(scene.ui_items) ? scene.ui_items.slice(0, 3) : [];
   const cmdText = scene.terminal_command || "$ zr run --auto --verify";
   const typedCount = Math.floor(
     interpolate(frame, [10, 42], [0, cmdText.length], {
@@ -521,7 +522,7 @@ const PhoneStageVisual: React.FC<{
 }> = ({ scene, primary, secondary, enableAudio = false }) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
-  const items = scene.ui_items.slice(0, 3);
+  const items = Array.isArray(scene.ui_items) ? scene.ui_items.slice(0, 3) : [];
   const phoneTapCues = [
     { frame: 34, xPct: 84, yPct: 30, color: PALETTE.amber },
     { frame: 74, xPct: 84, yPct: 88, color: secondary },
@@ -1239,8 +1240,8 @@ export const AutoVideo: React.FC<AutoVideoProps> = ({ episode }) => {
   let contentFrames: number;
   let isVoiceSyncedOutro: boolean;
 
-  if (hasExplicitOutroStart) {
-    outroStartFrame = Math.round(episode.outro_start_frame!);
+  if (hasExplicitOutroStart && typeof episode.outro_start_frame === "number") {
+    outroStartFrame = Math.round(episode.outro_start_frame);
     outroFrames = durationInFrames - outroStartFrame;
     contentFrames = Math.max(60, outroStartFrame - coverIntroFrames);
     isVoiceSyncedOutro =
@@ -1269,7 +1270,7 @@ export const AutoVideo: React.FC<AutoVideoProps> = ({ episode }) => {
     const endTarget = isLast ? outroStartFrame : Math.min(outroStartFrame, cursor + rawDur);
     const overlapHead = isFirst && coverIntroFrames >= 6 ? 4 : 0;
     const from = Math.max(0, cursor - overlapHead);
-    const dur = Math.max(45, endTarget - from);
+    const dur = Math.max(1, endTarget - from);
     cursor = endTarget;
     return { scene, from, dur };
   });

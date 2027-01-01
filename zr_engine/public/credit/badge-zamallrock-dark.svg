@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="256" height="86" viewBox="0 0 256 86" fill="none">
-  <title>@zamallrock — Gelap / Obsidian Glass</title>
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="86" viewBox="0 0 256 86" fill="none" role="img">
+  <title>@zamallrock: Gelap / Obsidian Glass</title>
   <defs>
     <filter id="zr_dark_shadow" x="-14%" y="-26%" width="128%" height="172%" color-interpolation-filters="sRGB">
       <feDropShadow dx="0" dy="4.5" stdDeviation="6.5" flood-color="#020408" flood-opacity="0.38"/>

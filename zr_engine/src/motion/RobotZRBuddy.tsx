@@ -1,6 +1,7 @@
 import React from "react";
 import { interpolate, spring, useCurrentFrame, useVideoConfig } from "remotion";
-import { RobotMood, RobotVariant, RobotZRAnimated } from "./RobotZRAnimated";
+import { RobotZRAnimated } from "./RobotZRAnimated";
+import type { RobotMood, RobotVariant } from "./RobotZRAnimated";
 import { EASE, SPRING } from "../shared/easing";
 
 export type BuddyPose =

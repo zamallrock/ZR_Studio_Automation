@@ -162,7 +162,7 @@ const HeroFrameVisual: React.FC<{ imageSrc?: string }> = ({ imageSrc }) => {
             }}
           />
         ) : (
-          <svg width="456" height="456" viewBox="0 0 456 456" fill="none">
+          <svg width="456" height="456" viewBox="0 0 456 456" fill="none" aria-hidden="true" focusable="false">
             <rect width="456" height="456" fill="#131932" />
             <circle cx="228" cy="200" r="96" fill="#8B5CF6" fillOpacity="0.22" stroke="#C084FC" strokeWidth="6" />
             <path d="M204 162 L276 200 L204 238 Z" fill="#F8FAFC" />
@@ -229,7 +229,7 @@ const CharacterActorVisual: React.FC<{ mood: AnimationThumbMood }> = ({ mood }) 
 
   return (
     <div style={{ position: "relative", width: 520, height: 500, display: "flex", alignItems: "center", justifyContent: "center" }}>
-      <svg width="500" height="500" viewBox="0 0 500 500" fill="none">
+      <svg width="500" height="500" viewBox="0 0 500 500" fill="none" aria-hidden="true" focusable="false">
         <circle cx="250" cy="250" r="220" fill="none" stroke={THEME.primary} strokeOpacity="0.24" strokeWidth="2" strokeDasharray="10 14" />
         <circle cx="250" cy="250" r="172" fill={THEME.primaryDeep} fillOpacity="0.14" stroke={THEME.primary} strokeOpacity="0.34" strokeWidth="3" />
 
@@ -272,21 +272,21 @@ const CharacterActorVisual: React.FC<{ mood: AnimationThumbMood }> = ({ mood }) 
 
         {/* Organic hoodie torso with clipped shading, curved hem, kangaroo pocket & subtle left-chest ZR */}
         <defs>
-          <clipPath id="zr-hoodie-clip">
+          <clipPath id="zr-anim-hoodie-clip">
             <path d={hoodieTorsoPath} />
           </clipPath>
-          <clipPath id="zr-head-clip">
+          <clipPath id="zr-anim-head-clip">
             <ellipse cx="250" cy="176" rx="64" ry="59" />
           </clipPath>
-          <linearGradient id="zr-fleece-sheen" x1="1" y1="0" x2="0" y2="1">
+          <linearGradient id="zr-anim-fleece-sheen" x1="1" y1="0" x2="0" y2="1">
             <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.14" />
             <stop offset="55%" stopColor="#FFFFFF" stopOpacity="0" />
             <stop offset="100%" stopColor="#0F172A" stopOpacity="0.1" />
           </linearGradient>
         </defs>
         <path d={hoodieTorsoPath} fill="#7C3AED" />
-        <g clipPath="url(#zr-hoodie-clip)">
-          <rect x="180" y="230" width="140" height="150" fill="url(#zr-fleece-sheen)" />
+        <g clipPath="url(#zr-anim-hoodie-clip)">
+          <rect x="180" y="230" width="140" height="150" fill="url(#zr-anim-fleece-sheen)" />
           {/* Curved cel-shade shadow crescent along left side */}
           <path d="M180 232 L228 232 C214 276, 214 322, 232 374 L180 374 Z" fill="#4C1D95" fillOpacity="0.42" />
           {/* Ribbed bottom waistband hem following torso curve */}
@@ -359,7 +359,7 @@ const CharacterActorVisual: React.FC<{ mood: AnimationThumbMood }> = ({ mood }) 
 
         {/* Head base with clipped cheek cel-shade & inner rim highlight */}
         <ellipse cx="250" cy="176" rx="64" ry="59" fill="#F6D5B8" />
-        <g clipPath="url(#zr-head-clip)">
+        <g clipPath="url(#zr-anim-head-clip)">
           <ellipse cx="192" cy="184" rx="34" ry="60" fill="#0F172A" fillOpacity="0.08" />
           <ellipse cx="250" cy="176" rx="61" ry="56" fill="none" stroke="#FFD9A0" strokeOpacity="0.52" strokeWidth="4.5" strokeDasharray="135 280" strokeDashoffset="-12" />
         </g>
@@ -448,7 +448,7 @@ const CharacterActorVisual: React.FC<{ mood: AnimationThumbMood }> = ({ mood }) 
 const EditorialIconVisual: React.FC<{ icon: AnimationThumbIcon }> = ({ icon }) => {
   return (
     <div style={{ position: "relative", width: 520, height: 500, display: "flex", alignItems: "center", justifyContent: "center" }}>
-      <svg width="480" height="480" viewBox="0 0 480 480" fill="none">
+      <svg width="480" height="480" viewBox="0 0 480 480" fill="none" aria-hidden="true" focusable="false">
         <circle cx="240" cy="240" r="208" fill="none" stroke={THEME.primary} strokeOpacity="0.25" strokeWidth="2" strokeDasharray="10 14" />
         <rect x="86" y="86" width="308" height="308" rx="68" fill="#12172D" stroke={THEME.primary} strokeWidth="5" />
 

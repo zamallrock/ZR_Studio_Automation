@@ -142,8 +142,20 @@ async function run() {
 
   if (framesJson && outDir) {
     fs.mkdirSync(outDir, { recursive: true });
+    const resolvedOut = path.resolve(outDir);
     const items = JSON.parse(fs.readFileSync(framesJson, "utf8"));
     for (const item of items) {
+      if (!Number.isInteger(item.frame) || item.frame < 0) {
+        throw new Error(`Invalid frame index: ${String(item.frame)}`);
+      }
+      const safeName = path.basename(String(item.filename || ""));
+      if (!safeName || safeName === "." || safeName === "..") {
+        throw new Error(`Invalid frame filename: ${String(item.filename)}`);
+      }
+      const destPath = path.resolve(resolvedOut, safeName);
+      if (!destPath.startsWith(resolvedOut + path.sep)) {
+        throw new Error(`Blocked frame output traversal: ${safeName}`);
+      }
       const res = await cdp.send("Runtime.evaluate", {
         expression: `window.__CAPTURE_FRAME(${item.frame})`,
         returnByValue: true,
@@ -154,7 +166,7 @@ async function run() {
       const dataUrl = res?.result?.value || "";
       const b64 = dataUrl.split(",")[1] || "";
       if (!b64) throw new Error(`Empty frame data for frame ${item.frame}`);
-      fs.writeFileSync(path.join(outDir, item.filename), Buffer.from(b64, "base64"));
+      fs.writeFileSync(destPath, Buffer.from(b64, "base64"));
     }
   } else if (pipeAll > 0) {
     const lastF = Math.min(pipeAll - 1, endFrame);

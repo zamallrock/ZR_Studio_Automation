@@ -1,6 +1,9 @@
+from __future__ import annotations
+
 import argparse
 import base64
 import datetime
+import ipaddress
 import json
 import os
 import re
@@ -8,6 +11,7 @@ import shutil
 import subprocess
 import sys
 import time
+import urllib.parse
 import uuid
 from pathlib import Path
 
@@ -65,6 +69,82 @@ MODE_DEFAULTS = {
 }
 
 
+_SECRET_REDACT_PATTERNS = [
+    re.compile(r"EAA[A-Za-z0-9_-]{20,}"),
+    re.compile(r"AIza[0-9A-Za-z_-]{20,}"),
+    re.compile(r"AQ\.[0-9A-Za-z._-]{20,}"),
+    re.compile(r"gh[pousr]_[0-9A-Za-z_]{20,}"),
+    re.compile(r"github_pat_[0-9A-Za-z_]{20,}"),
+    re.compile(r"sk[_-][0-9A-Za-z_-]{16,}"),
+    re.compile(r"\b\d{8,12}:[A-Za-z0-9_-]{25,}\b"),
+    re.compile(r"(?i)(access_token|key|client_secret|refresh_token)=([^&\s'\"\\)]+)"),
+]
+
+
+def _redact_secrets(text: str) -> str:
+    clean = str(text or "")
+    for pat in _SECRET_REDACT_PATTERNS:
+        if pat.groups == 2:
+            clean = pat.sub(r"\1=[REDACTED]", clean)
+        else:
+            clean = pat.sub("[REDACTED]", clean)
+    return clean
+
+
+def _validate_https_url(url: str, allowed_host_suffixes: tuple[str, ...] | None = None) -> str:
+    raw = (url or "").strip()
+    parsed = urllib.parse.urlparse(raw)
+    if parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password:
+        raise RuntimeError(f"URL upload tidak aman atau tidak valid: {raw[:80]}")
+    host = parsed.hostname.lower()
+    if host == "localhost" or host.endswith(".localhost"):
+        raise RuntimeError(f"Host loopback diblokir untuk URL upload: {host}")
+    try:
+        ip = ipaddress.ip_address(host)
+        if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved or ip.is_unspecified:
+            raise RuntimeError(f"Alamat IP privat/lokal diblokir untuk URL upload: {host}")
+    except ValueError:
+        pass
+    if allowed_host_suffixes:
+        if not any(host == suf.lstrip(".") or host.endswith(suf) for suf in allowed_host_suffixes):
+            raise RuntimeError(f"Host upload tidak diizinkan: {host}")
+    return raw
+
+
+def _validate_gh_repo(repo: str) -> str:
+    clean = (repo or "").strip()
+    if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", clean):
+        raise RuntimeError(f"Format GH_STAGING_REPO tidak valid: {clean!r}")
+    return clean
+
+
+def _load_local_env() -> None:
+    """Load private env file (ZR_STUDIO_ENV_FILE -> ~/.config/zr-studio/.env -> ROOT/.env) without overriding os.environ."""
+    candidates = []
+    override = os.environ.get("ZR_STUDIO_ENV_FILE", "").strip()
+    if override:
+        candidates.append(Path(override))
+    candidates.extend([
+        Path.home() / ".config" / "zr-studio" / ".env",
+        ROOT / ".env",
+    ])
+    for cand in candidates:
+        if not cand.is_file():
+            continue
+        try:
+            for line in cand.read_text(encoding="utf-8", errors="ignore").splitlines():
+                s = line.strip()
+                if not s or s.startswith("#") or "=" not in s:
+                    continue
+                k, v = s.split("=", 1)
+                key = k.strip()
+                if key and key not in os.environ:
+                    os.environ[key] = v.strip().strip('"').strip("'")
+            break
+        except Exception:
+            continue
+
+
 def _env(name: str) -> str:
     return os.environ.get(name, "").strip()
 
@@ -75,7 +155,7 @@ def _has_all(*names: str) -> bool:
 
 def _raise_with_body(resp: requests.Response, label: str) -> None:
     if not resp.ok:
-        body = (resp.text or "").strip().replace("\n", " ")[:400]
+        body = _redact_secrets((resp.text or "").strip().replace("\n", " "))[:400]
         raise RuntimeError(f"{label} HTTP {resp.status_code}: {body}")
 
 
@@ -86,13 +166,14 @@ def with_retry(fn, label: str, attempts: int = 2):
             return fn()
         except Exception as e:
             last_err = e
-            print(f"[Publish][{label}] Percobaan {i}/{attempts} gagal: {e}", file=sys.stderr)
+            print(f"[Publish][{label}] Percobaan {i}/{attempts} gagal: {_redact_secrets(str(e))}", file=sys.stderr)
             if i < attempts:
                 time.sleep(10)
     raise last_err
 
 
 def upload_temp_github_staging(file_path: Path, repo: str, ext: str = "jpg") -> tuple[str, str, str]:
+    repo = _validate_gh_repo(repo)
     repo_path = f"staging/{uuid.uuid4().hex}.{ext}"
     b64 = base64.b64encode(file_path.read_bytes()).decode("ascii")
     gh_token = _env("GH_STAGING_TOKEN")
@@ -147,6 +228,7 @@ def upload_temp_github_staging(file_path: Path, repo: str, ext: str = "jpg") -> 
 def delete_temp_github_staging(repo: str, repo_path: str, sha: str):
     if not repo_path or not sha:
         return
+    repo = _validate_gh_repo(repo)
     gh_token = _env("GH_STAGING_TOKEN")
     payload_dict = {
         "message": "chore(staging): cleanup temp IG cover",
@@ -182,7 +264,7 @@ def delete_temp_github_staging(repo: str, repo_path: str, sha: str):
             err = (proc.stderr or proc.stdout or "").strip()[:200]
             print(f"[Publish][GH-Staging] Gagal hapus {repo_path}: {err}", file=sys.stderr)
     except Exception as e:
-        print(f"[Publish][GH-Staging] Gagal hapus {repo_path}: {e}", file=sys.stderr)
+        print(f"[Publish][GH-Staging] Gagal hapus {repo_path}: {_redact_secrets(str(e))}", file=sys.stderr)
 
 
 def build_youtube_metadata(captions: dict) -> tuple[str, str, list[str]]:
@@ -294,10 +376,12 @@ def resolve_ig_business_account_id(token: str) -> str:
     if not token:
         return ""
     base = "https://graph.facebook.com/v21.0"
+    meta_headers = {"Authorization": f"Bearer {token}"}
     try:
         r = _require_requests().get(
             f"{base}/me/assigned_instagram_accounts",
-            params={"fields": "id,username", "access_token": token},
+            headers=meta_headers,
+            params={"fields": "id,username"},
             timeout=15,
         )
         if r.ok:
@@ -309,7 +393,8 @@ def resolve_ig_business_account_id(token: str) -> str:
     try:
         r = _require_requests().get(
             f"{base}/me/accounts",
-            params={"fields": "id,name,instagram_business_account{id,username}", "access_token": token},
+            headers=meta_headers,
+            params={"fields": "id,name,instagram_business_account{id,username}"},
             timeout=15,
         )
         if r.ok:
@@ -333,6 +418,8 @@ def publish_instagram(
     if not ig_id:
         raise RuntimeError("IG_BUSINESS_ACCOUNT_ID tidak ditemukan (isi env atau assign akun IG ke System User).")
     base = "https://graph.facebook.com/v21.0"
+    meta_headers = {"Authorization": f"Bearer {token}"}
+    ig_seg = urllib.parse.quote(ig_id, safe="")
 
     if not video_path or not video_path.is_file():
         raise RuntimeError("File video lokal kosong atau tidak ditemukan; tidak bisa upload ke Instagram Reels.")
@@ -341,17 +428,20 @@ def publish_instagram(
         "upload_type": "resumable",
         "caption": caption,
         "share_to_feed": "true",
-        "access_token": token,
     }
     if cover_url:
         media_data["cover_url"] = cover_url
     else:
         media_data["thumb_offset"] = "100"
-    r1 = _require_requests().post(f"{base}/{ig_id}/media", data=media_data, timeout=60)
+    r1 = _require_requests().post(f"{base}/{ig_seg}/media", headers=meta_headers, data=media_data, timeout=60)
     _raise_with_body(r1, "IG create resumable media")
     r1_json = r1.json()
-    creation_id = r1_json["id"]
-    upload_uri = r1_json.get("uri") or f"https://rupload.facebook.com/ig-api-upload/v21.0/{creation_id}"
+    creation_id = str(r1_json["id"])
+    creation_seg = urllib.parse.quote(creation_id, safe="")
+    upload_uri = _validate_https_url(
+        r1_json.get("uri") or f"https://rupload.facebook.com/ig-api-upload/v21.0/{creation_seg}",
+        allowed_host_suffixes=(".facebook.com", "facebook.com"),
+    )
 
     file_size = video_path.stat().st_size
     with open(video_path, "rb") as f:
@@ -378,8 +468,9 @@ def publish_instagram(
     st: dict = {}
     for _ in range(40):
         st_resp = _require_requests().get(
-            f"{base}/{creation_id}",
-            params={"fields": "status_code,status", "access_token": token},
+            f"{base}/{creation_seg}",
+            headers=meta_headers,
+            params={"fields": "status_code,status"},
             timeout=30,
         )
         _raise_with_body(st_resp, "IG status poll")
@@ -398,18 +489,24 @@ def publish_instagram(
         return f"IG Container Published (ID: {creation_id})"
 
     pub_resp = _require_requests().post(
-        f"{base}/{ig_id}/media_publish",
-        data={"creation_id": creation_id, "access_token": token},
+        f"{base}/{ig_seg}/media_publish",
+        headers=meta_headers,
+        data={"creation_id": creation_id},
         timeout=60,
     )
     _raise_with_body(pub_resp, "IG media_publish")
-    media_id = pub_resp.json()["id"]
-    perm_resp = _require_requests().get(
-        f"{base}/{media_id}",
-        params={"fields": "permalink", "access_token": token},
-        timeout=30,
-    )
-    perm = perm_resp.json() if perm_resp.ok else {}
+    media_id = str(pub_resp.json()["id"])
+    media_seg = urllib.parse.quote(media_id, safe="")
+    try:
+        perm_resp = _require_requests().get(
+            f"{base}/{media_seg}",
+            headers=meta_headers,
+            params={"fields": "permalink"},
+            timeout=30,
+        )
+        perm = perm_resp.json() if perm_resp.ok else {}
+    except Exception:
+        perm = {}
     out_url = perm.get("permalink", f"IG Media ID: {media_id}")
     return f"{out_url} (+ cover)" if cover_url else out_url
 
@@ -418,16 +515,23 @@ def publish_facebook(video_path: Path, caption: str, thumbnail_path: Path | None
     token = _env("META_ACCESS_TOKEN")
     page_id = _env("FB_PAGE_ID")
     base = "https://graph.facebook.com/v21.0"
+    meta_headers = {"Authorization": f"Bearer {token}"}
+    page_seg = urllib.parse.quote(page_id, safe="")
 
     s1 = _require_requests().post(
-        f"{base}/{page_id}/video_reels",
-        data={"upload_phase": "start", "access_token": token},
+        f"{base}/{page_seg}/video_reels",
+        headers=meta_headers,
+        data={"upload_phase": "start"},
         timeout=30,
     )
     _raise_with_body(s1, "FB start")
     s1_json = s1.json()
-    video_id = s1_json["video_id"]
-    upload_url = s1_json["upload_url"]
+    video_id = str(s1_json["video_id"])
+    video_seg = urllib.parse.quote(video_id, safe="")
+    upload_url = _validate_https_url(
+        s1_json["upload_url"],
+        allowed_host_suffixes=(".facebook.com", "facebook.com"),
+    )
 
     file_size = video_path.stat().st_size
     with open(video_path, "rb") as f:
@@ -444,25 +548,26 @@ def publish_facebook(video_path: Path, caption: str, thumbnail_path: Path | None
     _raise_with_body(s2, "FB binary upload")
 
     s3 = _require_requests().post(
-        f"{base}/{page_id}/video_reels",
+        f"{base}/{page_seg}/video_reels",
+        headers=meta_headers,
         data={
             "upload_phase": "finish",
             "video_id": video_id,
             "video_state": "PUBLISHED",
             "description": caption,
-            "access_token": token,
         },
         timeout=60,
     )
     _raise_with_body(s3, "FB finish")
-    url = f"https://www.facebook.com/reel/{video_id}"
+    url = f"https://www.facebook.com/reel/{video_seg}"
 
     if thumbnail_path and thumbnail_path.is_file():
         try:
             with open(thumbnail_path, "rb") as tf:
                 t_resp = _require_requests().post(
-                    f"{base}/{video_id}/thumbnails",
-                    data={"is_preferred": "true", "access_token": token},
+                    f"{base}/{video_seg}/thumbnails",
+                    headers=meta_headers,
+                    data={"is_preferred": "true"},
                     files={"source": (thumbnail_path.name, tf, "image/jpeg")},
                     timeout=60,
                 )
@@ -470,17 +575,25 @@ def publish_facebook(video_path: Path, caption: str, thumbnail_path: Path | None
                 return f"{url} (+ thumbnail)"
             print(f"[Publish][Facebook] Info: custom thumbnail dilewati ({t_resp.status_code})", file=sys.stderr)
         except Exception as e:
-            print(f"[Publish][Facebook] Info: custom thumbnail dilewati ({e})", file=sys.stderr)
+            print(f"[Publish][Facebook] Info: custom thumbnail dilewati ({_redact_secrets(str(e))})", file=sys.stderr)
     return url
 
 
 def _tiktok_refresh_token_path() -> Path:
+    return Path.home() / ".config" / "zr-studio" / "tiktok_refresh_token"
+
+
+def _legacy_tiktok_refresh_token_path() -> Path:
     return ROOT / "out" / ".tiktok_refresh_token"
 
 
 def _save_tiktok_refresh_token(token: str) -> None:
     target = _tiktok_refresh_token_path()
     target.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        os.chmod(str(target.parent), 0o700)
+    except OSError:
+        pass
     tmp = target.parent / f"{target.name}.tmp.{os.getpid()}"
     fd = os.open(str(tmp), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     try:
@@ -500,14 +613,14 @@ def _save_tiktok_refresh_token(token: str) -> None:
 
 def _load_tiktok_refresh_token() -> str:
     env_tok = _env("TIKTOK_REFRESH_TOKEN")
-    state_file = _tiktok_refresh_token_path()
-    if state_file.is_file():
-        try:
-            saved = state_file.read_text(encoding="utf-8").strip()
-            if saved:
-                return saved
-        except Exception:
-            pass
+    for state_file in (_tiktok_refresh_token_path(), _legacy_tiktok_refresh_token_path()):
+        if state_file.is_file():
+            try:
+                saved = state_file.read_text(encoding="utf-8").strip()
+                if saved:
+                    return saved
+            except Exception:
+                pass
     return env_tok
 
 
@@ -536,7 +649,7 @@ def get_tiktok_access_token() -> str:
                 _save_tiktok_refresh_token(new_refresh)
                 print(
                     "[Publish][TikTok] INFO: TikTok merotasi refresh_token baru; "
-                    "tersimpan atomik ke out/.tiktok_refresh_token (0600). "
+                    "tersimpan atomik ke ~/.config/zr-studio/tiktok_refresh_token (0600). "
                     "Perbarui secret TIKTOK_REFRESH_TOKEN untuk runner baru.",
                     file=sys.stderr,
                 )
@@ -610,9 +723,10 @@ def publish_tiktok(video_path: Path, caption: str) -> str:
         raise RuntimeError(f"TikTok API error: {err_obj}")
 
     data = init_json.get("data") or {}
-    upload_url = data.get("upload_url")
-    if not upload_url:
+    raw_upload_url = data.get("upload_url")
+    if not raw_upload_url:
         raise RuntimeError(f"TikTok init tidak mengembalikan upload_url: {init_json}")
+    upload_url = _validate_https_url(str(raw_upload_url))
     publish_id = data.get("publish_id", "-")
 
     with open(video_path, "rb") as f:
@@ -646,25 +760,12 @@ def _zernio_headers(api_key: str) -> dict[str, str]:
     }
 
 
-def _truncate_threads_caption(text: str, limit: int = 500) -> str:
-    clean = (text or "").strip()
-    if len(clean) <= limit:
-        return clean
-    clipped = clean[: max(1, limit - 3)].rsplit(" ", 1)[0].strip()
-    if not clipped:
-        clipped = clean[: max(1, limit - 3)].strip()
-    return f"{clipped}..."
-
-
 def resolve_zernio_accounts(api_key: str) -> dict[str, str]:
     out: dict[str, str] = {}
     tt_override = _env("ZERNIO_TIKTOK_ACCOUNT_ID")
-    th_override = _env("ZERNIO_THREADS_ACCOUNT_ID")
     if tt_override:
         out["tiktok"] = tt_override
-    if th_override:
-        out["threads"] = th_override
-    if not api_key or ("tiktok" in out and "threads" in out):
+    if not api_key or "tiktok" in out:
         return out
     try:
         resp = _require_requests().get(
@@ -681,7 +782,7 @@ def resolve_zernio_accounts(api_key: str) -> dict[str, str]:
                 continue
             plat = str(row.get("platform") or "").strip().lower()
             aid = str(row.get("_id") or row.get("id") or "").strip()
-            if plat in ("tiktok", "threads") and aid and plat not in out:
+            if plat == "tiktok" and aid and plat not in out:
                 out[plat] = aid
     except Exception:
         pass
@@ -703,6 +804,8 @@ def upload_zernio_media(video_path: Path, api_key: str) -> str:
     public_url = str(presign.get("publicUrl") or presign.get("public_url") or presign.get("url") or "").strip()
     if not upload_url or not public_url:
         raise RuntimeError(f"Zernio presign tidak mengembalikan uploadUrl/publicUrl: {presign}")
+    upload_url = _validate_https_url(upload_url)
+    public_url = _validate_https_url(public_url)
 
     file_size = video_path.stat().st_size
     with open(video_path, "rb") as f:
@@ -741,12 +844,6 @@ def publish_zernio_platform(
                 "expressConsentGiven": True,
             },
         }
-    elif plat == "threads":
-        content = _truncate_threads_caption(caption, 500)
-        plat_entry = {
-            "platform": "threads",
-            "accountId": account_id,
-        }
     else:
         raise ValueError(f"Platform Zernio tidak didukung: {platform}")
 
@@ -767,17 +864,21 @@ def publish_zernio_platform(
     created = create_r.json() or {}
     post_obj = created.get("post") if isinstance(created.get("post"), dict) else created
     post_id = str((post_obj or {}).get("_id") or (post_obj or {}).get("id") or "").strip()
+    post_seg = urllib.parse.quote(post_id, safe="")
 
     in_progress = {"processing", "publishing", "pending", "scheduled", "queued", ""}
     cur = post_obj or {}
     if post_id and str(cur.get("status") or "").lower() in in_progress:
         for _ in range(24):
             time.sleep(5)
-            poll_r = _require_requests().get(
-                f"{ZERNIO_API_BASE}/posts/{post_id}",
-                headers=headers,
-                timeout=30,
-            )
+            try:
+                poll_r = _require_requests().get(
+                    f"{ZERNIO_API_BASE}/posts/{post_seg}",
+                    headers=headers,
+                    timeout=30,
+                )
+            except Exception:
+                continue
             if not poll_r.ok:
                 continue
             polled = poll_r.json() or {}
@@ -793,9 +894,9 @@ def publish_zernio_platform(
     p_status = str(plat_res.get("status") or (cur or {}).get("status") or "").lower()
     err_msg = plat_res.get("errorMessage") or plat_res.get("error") or (cur or {}).get("error")
     if p_status == "failed" or err_msg:
-        raise RuntimeError(f"Zernio {plat} gagal ({p_status}): {err_msg or cur}")
+        raise RuntimeError(f"Zernio {plat} gagal ({p_status}): {_redact_secrets(str(err_msg or cur))}")
     if p_status not in ("published", "completed", "success"):
-        raise RuntimeError(f"Zernio {plat} belum selesai (status={p_status}, post_id={post_id})")
+        return f"Zernio {plat} Submitted (status={p_status}, post_id={post_id})"
 
     post_url = str(plat_res.get("platformPostUrl") or "").strip()
     if post_url:
@@ -864,22 +965,24 @@ def append_history(history_path: Path, mode: str, episode: dict, qc: dict, publi
 
 
 def main():
+    _load_local_env()
     parser = argparse.ArgumentParser(
-        description="Upload MP4 ke akun @zamallrock (YouTube, Instagram, Facebook, TikTok, Threads) + riwayat + laporan Telegram."
+        description="Upload MP4 ke akun @zamallrock (YouTube, Instagram, Facebook, TikTok) + riwayat + laporan Telegram."
     )
     parser.add_argument("--mode", choices=["motion", "animation"], default="motion", help="Jalur konten: motion atau animation")
     parser.add_argument("--video", help="Path ke file MP4 (default out/<mode>/final.mp4)")
     parser.add_argument("--thumbnail", help="Path ke thumbnail JPEG (default out/<mode>/thumbnail.jpg)")
     parser.add_argument("--episode", help="Path ke JSON episode (default sesuai --mode)")
     parser.add_argument("--history", help="Path ke history.json (default content/<mode>/history.json)")
+    parser.add_argument("--publish-report", help="Path opsional untuk publish_report.json")
     parser.add_argument(
         "--platforms",
-        help="Opsional: daftar platform dipisah koma (youtube,instagram,facebook,tiktok,threads). Default semua platform.",
+        help="Opsional: daftar platform dipisah koma (youtube,instagram,facebook,tiktok). Default semua platform.",
     )
     parser.add_argument("--no-notify", action="store_true", help="Jangan kirim laporan Telegram otomatis")
     args = parser.parse_args()
 
-    valid_platforms = {"youtube", "instagram", "facebook", "tiktok", "threads"}
+    valid_platforms = {"youtube", "instagram", "facebook", "tiktok"}
     selected_platforms = valid_platforms
     if args.platforms:
         selected_platforms = {p.strip().lower() for p in args.platforms.split(",") if p.strip()}
@@ -893,7 +996,7 @@ def main():
     ep_path = Path(args.episode) if args.episode else cfg["episode"]
     history_path = Path(args.history) if args.history else cfg["history"]
     qc_path = cfg["qc_report"]
-    publish_report_path = cfg["publish_report"]
+    publish_report_path = Path(args.publish_report) if args.publish_report else cfg["publish_report"]
 
     has_thumb = bool(thumb_path and thumb_path.is_file())
     episode = json.loads(ep_path.read_text(encoding="utf-8"))
@@ -908,7 +1011,6 @@ def main():
             "instagram": {"ok": True, "detail": f"DRY_RUN_OK{suffix}"},
             "facebook": {"ok": True, "detail": f"DRY_RUN_OK{suffix}"},
             "tiktok": {"ok": True, "detail": "DRY_RUN_OK"},
-            "threads": {"ok": True, "detail": "DRY_RUN_OK"},
         }
         for plat in list(results.keys()):
             if plat not in selected_platforms:
@@ -922,7 +1024,7 @@ def main():
         zernio_key = _env("ZERNIO_API_KEY")
         zernio_accounts = (
             resolve_zernio_accounts(zernio_key)
-            if zernio_key and ("tiktok" in selected_platforms or "threads" in selected_platforms)
+            if zernio_key and "tiktok" in selected_platforms
             else {}
         )
 
@@ -930,7 +1032,6 @@ def main():
         fb_ready = _has_all("META_ACCESS_TOKEN", "FB_PAGE_ID")
         ig_ready = bool(meta_token and ig_id)
         zernio_tt_id = zernio_accounts.get("tiktok", "")
-        zernio_th_id = zernio_accounts.get("threads", "")
         tt_legacy_ready = bool(_env("TIKTOK_ACCESS_TOKEN")) or _has_all(
             "TIKTOK_REFRESH_TOKEN", "TIKTOK_CLIENT_KEY", "TIKTOK_CLIENT_SECRET"
         )
@@ -998,22 +1099,6 @@ def main():
             else:
                 results["tiktok"] = {"ok": True, "skipped": True, "detail": "Dilewati (credential TikTok / ZERNIO_API_KEY belum diisi)"}
 
-            if "threads" not in selected_platforms:
-                results["threads"] = {"ok": True, "skipped": True, "detail": "Dilewati (tidak dipilih di --platforms)"}
-            elif zernio_key and zernio_th_id:
-                th_cap = (
-                    captions.get("threads")
-                    or captions.get("instagram")
-                    or captions.get("tiktok")
-                    or episode.get("topic")
-                    or ""
-                ).strip()
-                tasks["threads"] = lambda c=th_cap: publish_zernio_platform(
-                    "threads", zernio_th_id, _get_zernio_media_url(), c, zernio_key
-                )
-            else:
-                results["threads"] = {"ok": True, "skipped": True, "detail": "Dilewati (ZERNIO_API_KEY / akun Threads belum diisi)"}
-
             if "instagram" not in selected_platforms:
                 results["instagram"] = {"ok": True, "skipped": True, "detail": "Dilewati (tidak dipilih di --platforms)"}
             elif ig_ready:
@@ -1026,10 +1111,12 @@ def main():
 
             for platform, fn in tasks.items():
                 try:
-                    url_or_info = with_retry(fn, platform, attempts=2)
-                    results[platform] = {"ok": True, "detail": url_or_info}
+                    # Do not retry Zernio TikTok POST /posts automatically to avoid duplicate posts.
+                    max_attempts = 1 if platform == "tiktok" and zernio_key and zernio_tt_id else 2
+                    url_or_info = with_retry(fn, platform, attempts=max_attempts)
+                    results[platform] = {"ok": True, "detail": _redact_secrets(str(url_or_info))}
                 except Exception as e:
-                    results[platform] = {"ok": False, "detail": str(e)}
+                    results[platform] = {"ok": False, "detail": _redact_secrets(str(e))}
         finally:
             for repo, repo_path, sha in gh_staging_items:
                 delete_temp_github_staging(repo, repo_path, sha)

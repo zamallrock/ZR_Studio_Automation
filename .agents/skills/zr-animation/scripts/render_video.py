@@ -16,6 +16,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import urllib.parse
 import webbrowser
 from pathlib import Path
 from typing import Any
@@ -66,6 +67,21 @@ def resolve_shared_asset(rel: str) -> Path:
     return valid_primary or blocked
 
 
+def _safe_join(root: Path, rel: str) -> Path:
+    """Resolve `rel` strictly inside `root`, returning a non-existent sentinel on traversal."""
+    root_res = root.resolve()
+    blocked = root_res / "__blocked_traversal__"
+    raw = urllib.parse.unquote(rel or "").replace("\\", "/")
+    if "\x00" in raw or raw.startswith("/") or re.match(r"^[A-Za-z]:", raw):
+        return blocked
+    cand = (root_res / raw).resolve()
+    try:
+        cand.relative_to(root_res)
+    except ValueError:
+        return blocked
+    return cand
+
+
 class DualRootHandler(http.server.SimpleHTTPRequestHandler):
     """Serve `/engine/*`, `/shared-assets/*`, and `/project/*` from active project dir."""
 
@@ -78,14 +94,14 @@ class DualRootHandler(http.server.SimpleHTTPRequestHandler):
         clean = path.split("?", 1)[0].split("#", 1)[0]
         if clean.startswith("/engine/"):
             rel = clean[len("/engine/"):]
-            return str((self.engine_dir / rel).resolve())
+            return str(_safe_join(self.engine_dir, rel))
         if clean.startswith("/shared-assets/"):
             rel = clean[len("/shared-assets/"):]
             return str(resolve_shared_asset(rel))
         if clean.startswith("/project/"):
             rel = clean[len("/project/"):]
-            return str((self.project_dir / rel).resolve())
-        return str((self.project_dir / clean.lstrip("/")).resolve())
+            return str(_safe_join(self.project_dir, rel))
+        return str(_safe_join(self.project_dir, clean.lstrip("/")))
 
     def log_message(self, format: str, *args: Any) -> None:
         return  # Keep stdout clean
@@ -136,7 +152,7 @@ def run_stills(page: Any, timeline: dict[str, Any], out_dir: Path) -> None:
         mid_f = s_f + max(0, (e_f - s_f) // 2)
         key_f = int(b.get("key_frame", mid_f))
         page.evaluate(f"window.__RENDER_FRAME({key_f})")
-        png_path = board_dir / f"{b['id']}_{b['style']}.png"
+        png_path = board_dir / f"{_safe_export_stem(str(b['id']))}_{_safe_export_stem(str(b['style']))}.png"
         page.locator("#stage").screenshot(path=str(png_path))
         items.append((png_path, f"{b['id']} | {b['style']} | f{key_f}"))
 
@@ -356,7 +372,7 @@ def run_stills_cdp(url: str, timeline: dict[str, Any], out_dir: Path) -> None:
     for b in timeline["beats"]:
         s_f, e_f = b["start_frame"], b["end_frame"]
         key_f = int(b.get("key_frame", s_f + max(0, (e_f - s_f) // 2)))
-        fname = f"{b['id']}_{b['style']}.png"
+        fname = f"{_safe_export_stem(str(b['id']))}_{_safe_export_stem(str(b['style']))}.png"
         req_items.append({"frame": key_f, "filename": fname})
         sheet_items.append((board_dir / fname, f"{b['id']} | {b['style']} | f{key_f}"))
     _cdp_capture_frames(url, w, h, req_items, board_dir)
@@ -398,7 +414,7 @@ def run_full_render_cdp(
     fps = int(timeline.get("fps", 30))
     total_frames = int(timeline["total_frames"])
     w, h = int(timeline["width"]), int(timeline["height"])
-    stem = re.sub(r"[^a-zA-Z0-9_-]+", "_", (output_name or "final").strip()) or "final"
+    stem = _safe_export_stem(output_name or timeline.get("output_name") or timeline.get("slug", "final"))
     export_fmt = (fmt or timeline.get("output_format") or "mp4").lower().lstrip(".")
     silent_mp4 = out_dir / f"{stem}_silent.mp4"
     final_mp4 = out_dir / f"{stem}.mp4"

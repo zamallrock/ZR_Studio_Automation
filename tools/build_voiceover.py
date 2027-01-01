@@ -62,7 +62,11 @@ def detect_silences(
             "-f", "null", "-",
         ],
         capture_output=True, text=True,
+        timeout=120,
     )
+    if proc.returncode != 0:
+        err = (proc.stderr or "").strip()[-300:]
+        raise RuntimeError(f"ffmpeg silencedetect gagal ({proc.returncode}): {err}")
     raw_silences: list[tuple[float, float]] = []
     cur_start: float | None = None
     for line in proc.stderr.splitlines():
@@ -365,6 +369,20 @@ def _reconcile_aligned_segments(
     return assigned
 
 
+def _write_json_atomic(path: Path, data: dict) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.parent / f"{path.name}.tmp.{os.getpid()}"
+    try:
+        with open(tmp, "w", encoding="utf-8") as fh:
+            fh.write(json.dumps(data, indent=2, ensure_ascii=False))
+            fh.flush()
+            os.fsync(fh.fileno())
+        os.replace(tmp, path)
+    except Exception:
+        tmp.unlink(missing_ok=True)
+        raise
+
+
 def _load_gemini_keys_for_align() -> list[str]:
     try:
         spec = importlib.util.spec_from_file_location("_zr_make_vo_keys", VO_SCRIPT)
@@ -378,8 +396,19 @@ def _load_gemini_keys_for_align() -> list[str]:
     except Exception:
         pass
     out = []
-    for name in ("GEMINI_API_KEY", "GEMINI_API_KEY_1", "GEMINI_API_KEY_2", "GEMINI_API_KEY_3", "GEMINI_API_KEY_4"):
+    for name in (
+        "GEMINI_API_KEY",
+        "GEMINI_API_KEY_1",
+        "GEMINI_API_KEY_2",
+        "GEMINI_API_KEY_3",
+        "GEMINI_API_KEY_4",
+        "GEMINI_API_KEY_5",
+    ):
         v = os.environ.get(name, "").strip().strip('"').strip("'")
+        if v and v not in out:
+            out.append(v)
+    for item in os.environ.get("GEMINI_API_KEYS", "").split(","):
+        v = item.strip().strip('"').strip("'")
         if v and v not in out:
             out.append(v)
     return out
@@ -462,12 +491,12 @@ def align_segments_with_gemini(
         for key in keys:
             url = (
                 f"https://generativelanguage.googleapis.com/v1beta/models/"
-                f"{urllib.parse.quote(model_name)}:generateContent?key={urllib.parse.quote(key)}"
+                f"{urllib.parse.quote(model_name, safe='')}:generateContent"
             )
             req = urllib.request.Request(
                 url,
                 data=payload,
-                headers={"Content-Type": "application/json"},
+                headers={"Content-Type": "application/json", "x-goog-api-key": key},
                 method="POST",
             )
             try:
@@ -733,11 +762,15 @@ def extract_gemini_keys_from_text(text: str) -> list[str]:
 
 def _env_files_mtime() -> tuple[float, ...]:
     candidates = [
+        Path.home() / ".config" / "zr-studio" / ".env",
         ROOT / ".env",
         ROOT / "api" / ".env",
         ROOT / ".agents" / "skills" / "zr-motion" / "scripts" / ".env",
         Path.home() / ".gemini" / "config" / "voice-references" / ".env",
     ]
+    override = os.environ.get("ZR_STUDIO_ENV_FILE", "").strip()
+    if override:
+        candidates.insert(0, Path(override))
     return tuple(p.stat().st_mtime if p.is_file() else 0.0 for p in candidates)
 
 
@@ -1002,7 +1035,7 @@ def main():
             ep = json.loads(ep_path.read_text(encoding="utf-8"))
             ep["audio_duration_sec"] = round(duration, 2)
             ep["voiceover_script"] = script_text
-            ep_path.write_text(json.dumps(ep, indent=2, ensure_ascii=False), encoding="utf-8")
+            _write_json_atomic(ep_path, ep)
 
         result = {
             "mode": "animation",
@@ -1063,7 +1096,11 @@ def main():
             default_outro_sec = min(2.5, max_outro_sec)
             requested_outro_sec = float(outro_cfg.get("duration_sec", default_outro_sec))
             outro_sec = max(0.0, min(requested_outro_sec, max_outro_sec))
-            outro_frames = int(episode.get("outro_frames", round(outro_sec * FPS)))
+            outro_frames = (
+                int(episode["outro_frames_override"])
+                if episode.get("outro_frames_override") is not None
+                else round(outro_sec * FPS)
+            )
             outro_frames = max(36, min(90, outro_frames))
         else:
             outro_frames = 0
@@ -1088,7 +1125,7 @@ def main():
         episode["has_voiceover"] = True
         episode["voiceover_file"] = cfg["vo_rel"]
         episode["caption_lines"] = caption_lines
-        ep_path.write_text(json.dumps(episode, indent=2, ensure_ascii=False), encoding="utf-8")
+        _write_json_atomic(ep_path, episode)
 
     result = {
         "mode": "motion",

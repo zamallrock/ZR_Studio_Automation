@@ -44,7 +44,7 @@
     "model": "gemini-3.8-flash-tts",
     "voice": "Charon",
     "measured_f0_hz": 105.3,
-    "style_prompt": "Relaxed, warm, confident, conversational young Indonesian male creator tone — like chatting casually with a close friend on TikTok/Reels, smooth lively pacing, warm baritone, natural everyday Indonesian intonation."
+    "style_prompt": "Relaxed, warm, confident, conversational young Indonesian male creator tone, like chatting casually with a close friend on TikTok/Reels, smooth lively pacing, warm baritone, natural everyday Indonesian intonation."
   },
   "acoustic_profile": {
     "gender": "male",

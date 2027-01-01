@@ -15,6 +15,7 @@ import hashlib
 import importlib.util
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -172,6 +173,11 @@ def _ytdlp_cmd_base() -> list[str] | None:
     return None
 
 
+def _sanitize_cache_key(raw: str) -> str:
+    clean = re.sub(r"[^a-z0-9_-]+", "_", str(raw or "").lower()).strip("_")
+    return clean or "sfx"
+
+
 def fetch_yt_audio(
     query: str,
     cache_key: str,
@@ -182,7 +188,13 @@ def fetch_yt_audio(
     timeout_sec: int = 18,
 ) -> Path | None:
     """Download + decode a non-copyrighted YouTube audio snippet via yt-dlp into `cache_dir`."""
-    cached = cache_dir / f"{cache_key}.wav"
+    safe_key = _sanitize_cache_key(cache_key)
+    cache_root = cache_dir.resolve()
+    cached = (cache_root / f"{safe_key}.wav").resolve()
+    try:
+        cached.relative_to(cache_root)
+    except ValueError as exc:
+        raise ValueError(f"Invalid audio cache key: {cache_key!r}") from exc
     if cached.is_file() and cached.stat().st_size > 2048:
         return cached
 
@@ -400,7 +412,7 @@ def load_sfx_clip(kind: str, seed: int, use_yt: bool, cache_dir: Path, timeout_s
                 pass
     if use_yt:
         q_info = YT_SFX_QUERIES.get(kind, (f"short {kind} sound effect no copyright", 0.50))
-        wav = fetch_yt_audio(q_info[0], f"sfx_{kind}", cache_dir, max_duration_sec=90, is_sfx=True, target_sfx_dur=q_info[1], timeout_sec=timeout_sec)
+        wav = fetch_yt_audio(q_info[0], f"sfx_{_sanitize_cache_key(kind)}", cache_dir, max_duration_sec=90, is_sfx=True, target_sfx_dur=q_info[1], timeout_sec=timeout_sec)
         if wav:
             samples, _ = read_wav_mono(wav)
             return samples, "yt-dlp"
@@ -472,7 +484,7 @@ def main() -> None:
     words = json.loads(words_path.read_text(encoding="utf-8")) if words_path.is_file() else []
     voice_path = project_dir / "voice.wav"
     if not voice_path.is_file():
-        raise SystemExit(f"Missing voice.wav in {project_dir}. Run voice_sync.py first.")
+        raise SystemExit(f"Missing voice.wav in {project_dir}. Run tools/build_voiceover.py --mode animation first.")
 
     voice, sr = read_wav_mono(voice_path)
     if sr != SR:

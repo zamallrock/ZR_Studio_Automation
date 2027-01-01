@@ -1,5 +1,16 @@
 .env
+.env.*
+!.env.example
 *.env
+*.pem
+*.key
+*.p12
+*.pfx
+*.keystore
+*.jks
+.local-secrets
+.netrc
+hosts.yml
 .agents/skills/zr-motion/scripts/.env
 out/
 zr_engine/node_modules/

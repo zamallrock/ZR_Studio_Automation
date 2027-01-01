@@ -41,9 +41,15 @@ def _parse_number(raw: str) -> float | None:
 
 
 def load_retention_csv(path: Path) -> list[tuple[float, float]]:
+    rows, _ = load_retention_csv_with_axis(path)
+    return rows
+
+
+def load_retention_csv_with_axis(path: Path) -> tuple[list[tuple[float, float]], str | None]:
     if not path.is_file():
         raise FileNotFoundError(f"File CSV retensi tidak ditemukan: {path}")
     rows: list[tuple[float, float]] = []
+    detected_axis: str | None = None
     with open(path, newline="", encoding="utf-8-sig", errors="replace") as fh:
         sample = fh.read(2048)
         fh.seek(0)
@@ -59,8 +65,14 @@ def load_retention_csv(path: Path) -> list[tuple[float, float]]:
                     vals.append(num)
             if len(vals) >= 2:
                 rows.append((vals[0], vals[1]))
+            elif row and detected_axis is None:
+                first_hdr = (row[0] or "").strip().lower()
+                if any(tok in first_hdr for tok in ("%", "percent", "persen", "pct", "progress")):
+                    detected_axis = "percent"
+                elif any(tok in first_hdr for tok in ("sec", "detik", "second", "time", "waktu")):
+                    detected_axis = "seconds"
     rows.sort(key=lambda r: r[0])
-    return rows
+    return rows, detected_axis
 
 
 def _parse_srt_time(ts: str) -> float:
@@ -174,15 +186,23 @@ def analyze_retention(
     hook_seconds: float = 5.0,
     cues: list[dict] | None = None,
     cliff_threshold: float = 1.5,
+    axis: str = "auto",
 ) -> dict:
     if len(rows) < 4:
         raise ValueError(f"Data retensi terlalu sedikit ({len(rows)} titik, minimal 4 titik).")
 
     xs = [r[0] for r in rows]
     ys = [r[1] for r in rows]
-    pct_axis = max(xs) <= 100.5
-
     inferred_dur = duration_sec if (duration_sec and duration_sec > 0) else _infer_duration_from_cues(cues)
+
+    if axis == "percent":
+        pct_axis = True
+    elif axis == "seconds":
+        pct_axis = False
+    else:
+        max_x = max(xs)
+        matches_dur = bool(inferred_dur and abs(max_x - inferred_dur) <= 2.0)
+        pct_axis = (95.0 <= max_x <= 100.5) and not matches_dur
 
     def to_seconds(x: float) -> float | None:
         if not pct_axis:
@@ -206,7 +226,11 @@ def analyze_retention(
         hook_cutoff_x = 12.0  # fallback ~12% saat sumbu persen tanpa durasi
 
     hook_points = [y for x, y in rows if x <= hook_cutoff_x]
-    hook_end_y = min(hook_points) if hook_points else start_y
+    if not hook_points:
+        raise ValueError(
+            f"Tidak ada titik retensi pada jendela hook <= {hook_seconds:.1f}s (x={hook_cutoff_x:.2f})."
+        )
+    hook_end_y = min(hook_points)
     hook_leak_pct = round(max(0.0, start_y - hook_end_y), 2)
 
     if hook_leak_pct < 20.0:
@@ -321,12 +345,14 @@ def main() -> None:
     parser.add_argument("--hook-seconds", type=float, default=5.0, help="Jendela hook pembuka dalam detik (default: 5.0)")
     parser.add_argument("--transcript", help="Path transkrip opsional (.srt, words.json, atau motion_episode.json)")
     parser.add_argument("--cliff-threshold", type=float, default=1.5, help="Ambang drop tajam dalam persen (default: 1.5)")
+    parser.add_argument("--axis", choices=["auto", "percent", "seconds"], default="auto", help="Mode sumbu X CSV (default: auto)")
     parser.add_argument("--json", action="store_true", help="Tampilkan output JSON")
     args = parser.parse_args()
 
     try:
         csv_path = Path(args.csv_file)
-        rows = load_retention_csv(csv_path)
+        rows, header_axis = load_retention_csv_with_axis(csv_path)
+        effective_axis = args.axis if args.axis != "auto" else (header_axis or "auto")
         cues = load_transcript_cues(Path(args.transcript)) if args.transcript else None
         report = analyze_retention(
             rows,
@@ -334,6 +360,7 @@ def main() -> None:
             hook_seconds=args.hook_seconds,
             cues=cues,
             cliff_threshold=args.cliff_threshold,
+            axis=effective_axis,
         )
         if args.json:
             print(json.dumps(report, indent=2, ensure_ascii=False))

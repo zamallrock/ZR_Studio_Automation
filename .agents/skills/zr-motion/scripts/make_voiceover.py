@@ -34,16 +34,21 @@ def load_env_file(path):
 
 def find_env_vars():
     script_dir = os.path.dirname(os.path.abspath(__file__))
-    candidates = [
+    override = os.environ.get("ZR_STUDIO_ENV_FILE", "").strip()
+    candidates = []
+    if override:
+        candidates.append(override)
+    candidates.extend([
+        os.path.expanduser("~/.config/zr-studio/.env"),
         os.path.join(os.getcwd(), "api", ".env"),
         os.path.join(os.getcwd(), ".env"),
         os.path.join(script_dir, ".env"),
         os.path.expanduser("~/.gemini/config/voice-references/.env"),
-    ]
+    ])
     for c in candidates:
         if c and os.path.isfile(c):
             return c, load_env_file(c)
-    return candidates[2], {}
+    return candidates[0], {}
 
 
 def collect_keys(env_vars):
@@ -123,6 +128,14 @@ def main():
     }).encode("utf-8")
 
     import socket as _socket
+    import urllib.parse as _urlparse
+
+    def _redact(msg):
+        s = str(msg or "")
+        s = re.sub(r"AIza[0-9A-Za-z_-]{20,}", "[REDACTED]", s)
+        s = re.sub(r"AQ\.[0-9A-Za-z._-]{20,}", "[REDACTED]", s)
+        s = re.sub(r"(?i)(key|access_token)=[^&\s'\"]+", r"\1=[REDACTED]", s)
+        return s
 
     succeeded = False
     saw_network_error = False
@@ -130,11 +143,11 @@ def main():
     for pass_idx in range(1, 3):
         saw_rate_limit = False
         for idx, key in enumerate(keys, start=1):
-            url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={key}"
+            url = f"https://generativelanguage.googleapis.com/v1beta/models/{_urlparse.quote(model, safe='')}:generateContent"
             req = urllib.request.Request(
                 url,
                 data=payload,
-                headers={"Content-Type": "application/json"},
+                headers={"Content-Type": "application/json", "x-goog-api-key": key},
                 method="POST",
             )
             try:
@@ -157,13 +170,13 @@ def main():
                 succeeded = True
                 break
             except urllib.error.HTTPError as e:
-                body = e.read().decode("utf-8", errors="ignore")[:180].replace("\n", " ")
+                body = _redact(e.read().decode("utf-8", errors="ignore")[:180].replace("\n", " "))
                 print(f"[Pass {pass_idx}] API key #{idx}/{len(keys)} HTTP {e.code}: {body}", file=sys.stderr)
                 saw_api_error = True
                 if e.code in (429, 500, 502, 503, 504):
                     saw_rate_limit = True
             except urllib.error.URLError as e:
-                print(f"[Pass {pass_idx}] API key #{idx}/{len(keys)} error: {e}", file=sys.stderr)
+                print(f"[Pass {pass_idx}] API key #{idx}/{len(keys)} error: {_redact(e)}", file=sys.stderr)
                 if isinstance(e.reason, (_socket.gaierror, OSError)) and (
                     "name resolution" in str(e.reason).lower()
                     or "network is unreachable" in str(e.reason).lower()
@@ -174,7 +187,7 @@ def main():
                     saw_api_error = True
                     saw_rate_limit = True
             except Exception as e:
-                print(f"[Pass {pass_idx}] API key #{idx}/{len(keys)} error: {e}", file=sys.stderr)
+                print(f"[Pass {pass_idx}] API key #{idx}/{len(keys)} error: {_redact(e)}", file=sys.stderr)
                 saw_api_error = True
                 saw_rate_limit = True
 
