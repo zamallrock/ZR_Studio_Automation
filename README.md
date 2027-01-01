@@ -16,7 +16,7 @@ Satu repositori ini menampung 2 jalur konten terpisah di bawah folder `content/`
 
 2. **Animasi Multi-Style 2D (`content/animation/`)**
    - Engine: Canvas2D deterministik (`zr-animation`: `rig2d.js`, `styles.js`, `rough.js`, `transitions.js`, & QA visual) dengan subtitle dark pill dan watermark `@zamallrock` otomatis.
-   - Gaya dinamis berganti per beat (minimal 3 gaya per video): `character-acting` (2-bone IK), `editorial-motion`, `sketch-notebook`, `collage-25d`, dan `spatial-3d`.
+   - Gaya visual default memakai `zr-cartoon` konsisten satu tampilan (alternatif gaya: `character-acting`, `editorial-motion`, `sketch-notebook`, `collage-25d`, dan `spatial-3d`).
    - Hook, Voice-Synced Outro & Audio HD: audio studio `bgm.mp3` + `hook-impact.mp3` + `outro-stinger.mp3`, **Voice-Synced `drawOutroOverlay()`** (kartu CTA animasi unik per topik + `0.85s` BGM tail + rotasi 4 gaya CTA), serta render HD (`CRF 13`, `AAC 256 kbps`, `bt709`).
    - Thumbnail: `AutoAnimationThumbnail` (Remotion, tema Violet `@zamallrock` dengan karakter 2D ber-hoodie `ZR` sebagai default).
    - Prompt jadwal: `content/animation/AUTOMATION_PROMPT.md` (disarankan malam, 18:15 WIB -> tayang ~18:45 WIB untuk prime time malam).

@@ -245,6 +245,8 @@ export const LaptopMockup: React.FC<LaptopMockupProps> = ({
           height="28"
           viewBox="0 0 24 28"
           fill="none"
+          aria-hidden="true"
+          focusable="false"
           style={{
             transform: `rotate(${bankDeg.toFixed(1)}deg) scale(${clickPressScale})`,
             transformOrigin: "3px 2px",

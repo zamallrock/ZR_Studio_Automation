@@ -27,7 +27,7 @@
 
 ## 3. Three Motion Pillars (Mandatory on Every Video)
 
-### Pillar A — Motion Art Direction
+### Pillar A: Motion Art Direction
 - **Default Color Palette (Violet · Cyan · Amber + Grey):**
   - Background Deep: `#060714`
   - Hero Violet: `#8B5CF6` / `#A78BFA`
@@ -37,17 +37,17 @@
 - **Mandatory Visual Rules by Topic (Every Beat MUST Be Visual):**
   1. **Smartphone / HP topics (`PhoneMockup.tsx`):** Always include an animated smartphone screen visual (interactive UI screen, toggles, notifications, `TapCue` ripples).
   2. **Computer / Laptop / PC topics (`LaptopMockup.tsx`):** Always include an animated `"laptop"` or `"desktop"` monitor visual (window chrome, UI/terminal/browser screen, and animated `CursorCue` clicks).
-  3. **All other topics ("Semua Penjelasan Ada Visualnya"):** Never use plain text paragraphs or static text cards alone — every single beat MUST feature an explanatory animated visual (node flow diagram, SVG illustration/path drawing, meter/chart, comparison card with icons, or staged UI metaphor).
+  3. **All other topics ("Semua Penjelasan Ada Visualnya"):** Never use plain text paragraphs or static text cards alone: every single beat MUST feature an explanatory animated visual (node flow diagram, SVG illustration/path drawing, meter/chart, comparison card with icons, or staged UI metaphor).
 - **Typography (`zr_engine/public/fonts/`):**
   - Display headlines: `Bricolage Grotesque` (`600`, `700`, `800`)
   - Body UI: `Plus Jakarta Sans` (`400`, `500`, `600`, `700`)
   - Code / data / labels: `IBM Plex Mono` (`400`, `500`, `600`)
 
-### Pillar B — Motion Effects (`src/motion/`)
+### Pillar B: Motion Effects (`src/motion/`)
 - **Kinetic Typography (`KineticText.tsx`):** Masked line/word reveals (`3–5` frame stagger overlap), velocity skew, highlighted focal keywords, exponential `RollingCounter`.
 - **2.5D Tactile Surfaces (`FluidCard.tsx`, `PhoneMockup.tsx`, `LaptopMockup.tsx`):** Perspective tilt entrances (`rotateX`/`rotateY`), diagonal specular light sweeps, top rim glow, continuous buoyancy float.
 - **Volumetric Atmosphere & Optical FX (`AtmosphereLayer.tsx`, `MotionFX.tsx`):** Continuous 3-layer radial aurora + parallax dot-grid + floating bokeh + `PulseBeacon` + `LightSweepOverlay` + `KineticAccentBar` + subtle anti-banding luminance texture, synced with studio `hook-impact.mp3`, `whoosh.mp3`, `focus.mp3`, `outro-stinger.mp3`, and ducked seamless-loop `bgm.mp3` (`256 kbps`).
 
-### Pillar C — Cinematic Camera (`CameraRig.tsx`, `easing.ts`)
+### Pillar C: Cinematic Camera (`CameraRig.tsx`, `easing.ts`)
 - Wrap every beat/scene in `CameraRig` (`zoom-in`, `zoom-out`, `whip-up`, `whip-left`, `dolly-left`, `dolly-right` with `sceneDurationFrames` passed explicitly and capped subtle motion blur `maxBlurPx <= 1.6`, `0` on Scene 1 hook and `OutroScene`) using studio springs (`SPRING.silk`, `SPRING.snappy`, `SPRING.elastic`, `SPRING.heavy`, `SPRING.whip`) and curves (`EASE.expoOut`, `EASE.quintOut`, `EASE.expoIn`, `EASE.whipInOut`, `EASE.anticipate`).
 - Render master MP4 in crisp HD: `--image-format=png --crf=12 --x264-preset=medium --codec=h264 --audio-codec=aac --audio-bitrate=256k --pixel-format=yuv420p --color-space=bt709`.

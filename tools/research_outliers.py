@@ -126,21 +126,36 @@ def load_collected_videos(path: Path) -> list[dict]:
     return _extract_from_obj(json.loads(raw))
 
 
+def _validate_youtube_url(url: str) -> str:
+    import urllib.parse
+    raw = (url or "").strip()
+    if not raw or raw.startswith("-"):
+        raise ValueError(f"URL YouTube tidak valid: {url!r}")
+    parsed = urllib.parse.urlparse(raw)
+    host = (parsed.hostname or "").lower()
+    if parsed.scheme != "https" or parsed.username or parsed.password:
+        raise ValueError(f"URL YouTube wajib https tanpa kredensial: {url!r}")
+    if host not in {"youtube.com", "www.youtube.com", "m.youtube.com", "youtu.be"}:
+        raise ValueError(f"Host YouTube tidak diizinkan: {host!r}")
+    return raw
+
+
 def fetch_channels_with_ytdlp(urls: list[str], playlist_end: int = 30) -> list[dict]:
     ytdlp = shutil.which("yt-dlp")
     if not ytdlp:
         raise RuntimeError("yt-dlp tidak ditemukan di PATH. Install yt-dlp atau gunakan file collected.json.")
     videos: list[dict] = []
     for url in urls:
+        safe_url = _validate_youtube_url(url)
         proc = subprocess.run(
-            [ytdlp, "--flat-playlist", "-J", "--playlist-end", str(playlist_end), url],
+            [ytdlp, "--flat-playlist", "-J", "--playlist-end", str(playlist_end), "--", safe_url],
             capture_output=True,
             text=True,
             timeout=90,
         )
         if proc.returncode != 0:
             err = (proc.stderr or proc.stdout or "").strip()[:300]
-            raise RuntimeError(f"yt-dlp gagal untuk {url} ({proc.returncode}): {err}")
+            raise RuntimeError(f"yt-dlp gagal untuk {safe_url} ({proc.returncode}): {err}")
         data = json.loads(proc.stdout)
         videos.extend(_extract_from_obj(data))
     return videos

@@ -83,8 +83,10 @@ export const KineticWordStream: React.FC<KineticWordStreamProps> = ({
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
 
-  const words = text.split(" ");
-  const normalizedHighlights = highlightWords.map((w) => w.toLowerCase());
+  const words = typeof text === "string" && text.length > 0 ? text.split(" ") : [];
+  const normalizedHighlights = Array.isArray(highlightWords)
+    ? highlightWords.map((w) => String(w).toLowerCase())
+    : [];
 
   return (
     <div

@@ -16,10 +16,14 @@ DEFAULT_MAX_FREEZE_SEC = {
 DEFAULT_MAX_TRUE_PEAK_DBTP = -1.0
 
 SECRET_REDACT_PATTERNS = [
+    re.compile(r"EAA[A-Za-z0-9_-]{20,}"),
     re.compile(r"AIza[0-9A-Za-z_-]{20,}"),
     re.compile(r"AQ\.[0-9A-Za-z._-]{20,}"),
-    re.compile(r"sk_[0-9A-Za-z_-]{16,}"),
-    re.compile(r"gh[opsu]_[0-9A-Za-z_]{16,}"),
+    re.compile(r"sk[_-][0-9A-Za-z_-]{16,}"),
+    re.compile(r"gh[pousr]_[0-9A-Za-z_]{16,}"),
+    re.compile(r"github_pat_[0-9A-Za-z_]{20,}"),
+    re.compile(r"\b\d{8,12}:[A-Za-z0-9_-]{25,}\b"),
+    re.compile(r"(?i)(access_token|key|client_secret|refresh_token)=[^&\s'\"\\)]+"),
 ]
 
 DEFAULT_EPISODE_PATH = {
@@ -442,6 +446,7 @@ def detect_black_frames(video_path: Path) -> list[str]:
             "-an", "-f", "null", "-",
         ],
         capture_output=True, text=True,
+        timeout=120,
     )
     if proc.returncode != 0:
         raise RuntimeError(f"QC GAGAL: ffmpeg blackdetect gagal ({proc.returncode}): {proc.stderr[-300:]}")
@@ -456,6 +461,7 @@ def detect_freeze_frames(video_path: Path, max_freeze_sec: float) -> list[str]:
             "-an", "-f", "null", "-",
         ],
         capture_output=True, text=True,
+        timeout=120,
     )
     if proc.returncode != 0:
         raise RuntimeError(f"QC GAGAL: ffmpeg freezedetect gagal ({proc.returncode}): {proc.stderr[-300:]}")
@@ -494,6 +500,7 @@ def measure_audio_loudness(video_path: Path) -> dict[str, float | None]:
             "-vn", "-f", "null", "-",
         ],
         capture_output=True, text=True,
+        timeout=120,
     )
     if proc.returncode != 0:
         raise RuntimeError(f"QC GAGAL: ffmpeg loudnorm gagal ({proc.returncode}): {proc.stderr[-300:]}")
@@ -536,6 +543,7 @@ def verify_video(
             "-of", "json", str(video_path),
         ],
         capture_output=True, text=True, check=True,
+        timeout=60,
     )
     info = json.loads(probe.stdout)
     streams = info.get("streams", [])
@@ -572,6 +580,10 @@ def verify_video(
 
     if (width, height) != (1080, 1920):
         raise RuntimeError(f"QC GAGAL: Resolusi {width}x{height}, wajib 1080x1920 (9:16).")
+    if pix_fmt and pix_fmt != "yuv420p":
+        raise RuntimeError(f"QC GAGAL: pix_fmt {pix_fmt}, wajib yuv420p.")
+    if color_space and color_space.lower() not in ("bt709", "unknown", "reserved"):
+        raise RuntimeError(f"QC GAGAL: color_space {color_space}, wajib bt709.")
     if not (24.0 <= fps <= 60.5):
         raise RuntimeError(f"QC GAGAL: Frame rate {fps} fps tidak valid (wajib 24-60 fps).")
     if not (15.0 <= duration <= 59.5):
@@ -582,6 +594,7 @@ def verify_video(
     vol_proc = subprocess.run(
         ["ffmpeg", "-i", str(video_path), "-af", "volumedetect", "-f", "null", "-"],
         capture_output=True, text=True,
+        timeout=120,
     )
     if vol_proc.returncode != 0:
         raise RuntimeError(f"QC GAGAL: ffmpeg volumedetect gagal ({vol_proc.returncode}): {vol_proc.stderr[-300:]}")
@@ -682,6 +695,8 @@ def main():
         if args.copy_only:
             copy_report = verify_copy(episode_path, beats_path=beats_path)
             print(json.dumps(copy_report, indent=2, ensure_ascii=False))
+            if not copy_report["ok"] and not args.no_failure_log:
+                record_failure_event(args.mode, "copy_only", "QC copy/hook gagal (--copy-only).")
             sys.exit(0 if copy_report["ok"] else 1)
 
         video_path = Path(args.video) if args.video else ROOT / "out" / args.mode / "final.mp4"
